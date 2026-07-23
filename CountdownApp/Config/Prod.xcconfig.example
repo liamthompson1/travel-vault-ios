@@ -1,0 +1,4 @@
+// Copy this file to Prod.xcconfig and provide the production credentials.
+TRAVELLER_KEY = YOUR_PRODUCTION_TRAVELLER_KEY
+TRAVELLER_URL = https:/$()/apigw.holidayextras.com/traveller-api/graphql
+FIREBASE_API_KEY = YOUR_PRODUCTION_FIREBASE_API_KEY

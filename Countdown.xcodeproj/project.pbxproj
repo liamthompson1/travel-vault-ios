@@ -1,0 +1,1121 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		03A485F7A4E108D2344B4D4F /* HolidayExtrasAuthSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0777FD9811FCD7A904EB1180 /* HolidayExtrasAuthSession.swift */; };
+		0B011815B981778978C4AE1F /* EventEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD10B9B367D48CFB2A0C73BC /* EventEditorView.swift */; };
+		156B919A456B30E677E12A3B /* CountdownTripFlowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E172E43DA20AEED49FEEE115 /* CountdownTripFlowUITests.swift */; };
+		180E76EFA48AF341CAFBE96C /* CountdownEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9758579CE36D90F6D3AB1D3F /* CountdownEvent.swift */; };
+		190AD8EC6CCE231B4026245D /* CountdownApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A95FB7404EAB8DEC398285B7 /* CountdownApp.swift */; };
+		1D589E0AD23F671D0621F867 /* CountdownWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2076471679E4C02E104242B6 /* CountdownWidgetView.swift */; };
+		1E400D614E0B37BBBB6C6A0A /* EventTheme+SwiftUI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64C6675F0E138BC197E1DA3E /* EventTheme+SwiftUI.swift */; };
+		26A702DC745618E0AF81941E /* ActivityView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B886E6C01F739FD3202C52B /* ActivityView.swift */; };
+		28FC227162D48FF9D27E6715 /* EventsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E58A44E24A492503F21208B /* EventsView.swift */; };
+		292B736E8AF98528A615A97C /* RecentFlightSelectionStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F4689ADECEE24FA53D0E57 /* RecentFlightSelectionStoreTests.swift */; };
+		2C4AF12DD7B21623015CA651 /* NewCountdownWizard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A3E46A96DC1519444110999 /* NewCountdownWizard.swift */; };
+		2F17FE190D5F6C043DAA81EB /* CountdownWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 14A67EC304BD10BE5D4FD42E /* CountdownWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		3F1C6B678156F25664E39CB9 /* PublicTravelAPITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1398FD0B3BF1FCA7B36CAA54 /* PublicTravelAPITests.swift */; };
+		44AD6AD75AE9FAACAB93FCE2 /* CountdownWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C4DF780352225230409DEC4 /* CountdownWidget.swift */; };
+		5098049335A329A01AED2957 /* CountdownEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9758579CE36D90F6D3AB1D3F /* CountdownEvent.swift */; };
+		5658F087621F2CB6D70C0A95 /* LocalNotificationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 892D1045842CCAACF50A940D /* LocalNotificationService.swift */; };
+		566407FEF6DB94D23AF8B1CF /* SharedEventStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2BD9F94EB8EBAB2411A1E3B /* SharedEventStorage.swift */; };
+		590717BED1D5D82172037F00 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 787D10F7B21EB39AB95AA49A /* Assets.xcassets */; };
+		598B1D18C3CD947774C5656A /* SharedEventStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2BD9F94EB8EBAB2411A1E3B /* SharedEventStorage.swift */; };
+		6C514E3B42D543FC39827510 /* CountdownEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9758579CE36D90F6D3AB1D3F /* CountdownEvent.swift */; };
+		6E036E04B8B65D5CE8775956 /* HolidayExtrasAccountServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C204C750DED2F522B127D9 /* HolidayExtrasAccountServiceTests.swift */; };
+		7C28CD5A4E39496933FAA38D /* EventDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73EBEE13D7DFC66D7610A685 /* EventDetailView.swift */; };
+		812B86949F9AC659C7860449 /* CountdownWidgetLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 334A71EF359BDB6197EE0E7F /* CountdownWidgetLayoutTests.swift */; };
+		8EFFF07BF0BEF0FD853A4E86 /* SharePreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48B62775F3E7B769FCCECA2C /* SharePreviewView.swift */; };
+		98FC5FE209E8D79DC6F0A2F5 /* PublicTravelAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A76EAAFB3A8DB2174C143FF /* PublicTravelAPI.swift */; };
+		9B1B100D4DDFC26E8E2758EE /* RootTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E23D07B884735A8B92E5E9C /* RootTabView.swift */; };
+		9DD11F62A890D148131DACCD /* HolidayExtrasAuthSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75C9CE949754F028699194EE /* HolidayExtrasAuthSessionTests.swift */; };
+		A4C0239270D993E8A3F05873 /* HolidayExtrasAccountService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 588671671E563ADAADEAB109 /* HolidayExtrasAccountService.swift */; };
+		A516C4A202BDA958800CDF46 /* CountdownEventTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C443223F63B538FA1B8B1DCB /* CountdownEventTests.swift */; };
+		A92BC0FA068A0223D864CC09 /* EventStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D818AC0C23950A66877C249 /* EventStore.swift */; };
+		ABB598F8B4F76AB747617C61 /* SharedEventStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2BD9F94EB8EBAB2411A1E3B /* SharedEventStorage.swift */; };
+		B7BC8D66F0C8B249C309FCE9 /* RecentFlightSelectionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBA19D9CD5DDFF1CA0004639 /* RecentFlightSelectionStore.swift */; };
+		C3021EA8BB2A7CE6F294E3D1 /* LocalNotificationServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BFEB64B4E9052CF39BA90A9A /* LocalNotificationServiceTests.swift */; };
+		C6913F7E06F30321A5667B39 /* CountdownAppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B7A8A50A8E1475C813AB679 /* CountdownAppDelegate.swift */; };
+		C8C8726D50CD0513B4B912D5 /* ShareImageRendererTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 193D02810BCBB768D720DAE8 /* ShareImageRendererTests.swift */; };
+		C988B3D3264FCADD03A09913 /* CountdownWidgetBundle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 019E7C48D2A10B1F5AED9B12 /* CountdownWidgetBundle.swift */; };
+		D15C8BDD2408D101B93F2687 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 787D10F7B21EB39AB95AA49A /* Assets.xcassets */; };
+		D547B55BBDED22947A428429 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F71B8CD0B36B70AF64A7F679 /* HomeView.swift */; };
+		F2E979878E0CEB168CD9FDED /* CountdownWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2076471679E4C02E104242B6 /* CountdownWidgetView.swift */; };
+		FA25EA6F51F872813462923C /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 787D10F7B21EB39AB95AA49A /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0C98B0D2C0BBAFF012497952 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9207444C73EA95B3F6AD2178 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 16FF52BF06B236C13C4E4061;
+			remoteInfo = CountdownWidget;
+		};
+		28C4EF59D6C8C3471BB0088E /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9207444C73EA95B3F6AD2178 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4037DFE18CFA9F8AD731599D;
+			remoteInfo = Countdown;
+		};
+		5617CA005CA58BDE58C18B1A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 9207444C73EA95B3F6AD2178 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 4037DFE18CFA9F8AD731599D;
+			remoteInfo = Countdown;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		ADEF4334F35C7596B1A78C91 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				2F17FE190D5F6C043DAA81EB /* CountdownWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileReference section */
+		019E7C48D2A10B1F5AED9B12 /* CountdownWidgetBundle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownWidgetBundle.swift; sourceTree = "<group>"; };
+		075872AA87E4D30663FED3D9 /* CountdownUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CountdownUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0777FD9811FCD7A904EB1180 /* HolidayExtrasAuthSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HolidayExtrasAuthSession.swift; sourceTree = "<group>"; };
+		0A1CAD2BC0FA8B71540E593A /* Countdown.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Countdown.entitlements; sourceTree = "<group>"; };
+		1398FD0B3BF1FCA7B36CAA54 /* PublicTravelAPITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicTravelAPITests.swift; sourceTree = "<group>"; };
+		14A67EC304BD10BE5D4FD42E /* CountdownWidget.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = CountdownWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		193D02810BCBB768D720DAE8 /* ShareImageRendererTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShareImageRendererTests.swift; sourceTree = "<group>"; };
+		1B886E6C01F739FD3202C52B /* ActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityView.swift; sourceTree = "<group>"; };
+		1C4DF780352225230409DEC4 /* CountdownWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownWidget.swift; sourceTree = "<group>"; };
+		2076471679E4C02E104242B6 /* CountdownWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownWidgetView.swift; sourceTree = "<group>"; };
+		2B7A8A50A8E1475C813AB679 /* CountdownAppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownAppDelegate.swift; sourceTree = "<group>"; };
+		2E23D07B884735A8B92E5E9C /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabView.swift; sourceTree = "<group>"; };
+		32B60F46EC6D04779DDDE940 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		334A71EF359BDB6197EE0E7F /* CountdownWidgetLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownWidgetLayoutTests.swift; sourceTree = "<group>"; };
+		3EAC8451CD3EABB9129007BB /* Staging.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Staging.xcconfig; sourceTree = "<group>"; };
+		48B62775F3E7B769FCCECA2C /* SharePreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharePreviewView.swift; sourceTree = "<group>"; };
+		50F90CCFC774D95C5C0A9A12 /* CountdownWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CountdownWidget.entitlements; sourceTree = "<group>"; };
+		588671671E563ADAADEAB109 /* HolidayExtrasAccountService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HolidayExtrasAccountService.swift; sourceTree = "<group>"; };
+		5D818AC0C23950A66877C249 /* EventStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventStore.swift; sourceTree = "<group>"; };
+		64C6675F0E138BC197E1DA3E /* EventTheme+SwiftUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EventTheme+SwiftUI.swift"; sourceTree = "<group>"; };
+		6A3E46A96DC1519444110999 /* NewCountdownWizard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewCountdownWizard.swift; sourceTree = "<group>"; };
+		73EBEE13D7DFC66D7610A685 /* EventDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventDetailView.swift; sourceTree = "<group>"; };
+		75C9CE949754F028699194EE /* HolidayExtrasAuthSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HolidayExtrasAuthSessionTests.swift; sourceTree = "<group>"; };
+		787D10F7B21EB39AB95AA49A /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		7B1ADED25CE829FAB5920761 /* CountdownTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CountdownTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		7E58A44E24A492503F21208B /* EventsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventsView.swift; sourceTree = "<group>"; };
+		892D1045842CCAACF50A940D /* LocalNotificationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNotificationService.swift; sourceTree = "<group>"; };
+		8D17595884028CBBF2DDCC58 /* Countdown.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Countdown.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		95BB08F949699E861A54961E /* CountdownWidgetTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = CountdownWidgetTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		9644E744D73322B4F35EBCAD /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		9758579CE36D90F6D3AB1D3F /* CountdownEvent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownEvent.swift; sourceTree = "<group>"; };
+		9A76EAAFB3A8DB2174C143FF /* PublicTravelAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PublicTravelAPI.swift; sourceTree = "<group>"; };
+		A7C204C750DED2F522B127D9 /* HolidayExtrasAccountServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HolidayExtrasAccountServiceTests.swift; sourceTree = "<group>"; };
+		A95FB7404EAB8DEC398285B7 /* CountdownApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownApp.swift; sourceTree = "<group>"; };
+		A9F4689ADECEE24FA53D0E57 /* RecentFlightSelectionStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentFlightSelectionStoreTests.swift; sourceTree = "<group>"; };
+		BFEB64B4E9052CF39BA90A9A /* LocalNotificationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNotificationServiceTests.swift; sourceTree = "<group>"; };
+		C443223F63B538FA1B8B1DCB /* CountdownEventTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownEventTests.swift; sourceTree = "<group>"; };
+		CD10B9B367D48CFB2A0C73BC /* EventEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventEditorView.swift; sourceTree = "<group>"; };
+		DBA19D9CD5DDFF1CA0004639 /* RecentFlightSelectionStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentFlightSelectionStore.swift; sourceTree = "<group>"; };
+		E172E43DA20AEED49FEEE115 /* CountdownTripFlowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownTripFlowUITests.swift; sourceTree = "<group>"; };
+		F2BD9F94EB8EBAB2411A1E3B /* SharedEventStorage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharedEventStorage.swift; sourceTree = "<group>"; };
+		F71B8CD0B36B70AF64A7F679 /* HomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeView.swift; sourceTree = "<group>"; };
+		FFA4EFEF6BBCA3023212685C /* Prod.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Prod.xcconfig; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		07B0E078906B0A666EC01A0B /* Features */ = {
+			isa = PBXGroup;
+			children = (
+				9E4EC794BACCC24059D9CB73 /* Events */,
+				B521862AA56EC6B62A012E5C /* Home */,
+				A7EFE13B7B0E53E7DE5DA985 /* Sharing */,
+				489F9BB3A4174D2F6619D6C2 /* Wizard */,
+			);
+			path = Features;
+			sourceTree = "<group>";
+		};
+		11B1BB25901B860D96B56833 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				FFA4EFEF6BBCA3023212685C /* Prod.xcconfig */,
+				3EAC8451CD3EABB9129007BB /* Staging.xcconfig */,
+			);
+			name = Config;
+			path = CountdownApp/Config;
+			sourceTree = "<group>";
+		};
+		16571EA7FF48511E403E25A7 /* CountdownTests */ = {
+			isa = PBXGroup;
+			children = (
+				C443223F63B538FA1B8B1DCB /* CountdownEventTests.swift */,
+				A7C204C750DED2F522B127D9 /* HolidayExtrasAccountServiceTests.swift */,
+				75C9CE949754F028699194EE /* HolidayExtrasAuthSessionTests.swift */,
+				BFEB64B4E9052CF39BA90A9A /* LocalNotificationServiceTests.swift */,
+				1398FD0B3BF1FCA7B36CAA54 /* PublicTravelAPITests.swift */,
+				A9F4689ADECEE24FA53D0E57 /* RecentFlightSelectionStoreTests.swift */,
+				193D02810BCBB768D720DAE8 /* ShareImageRendererTests.swift */,
+			);
+			path = CountdownTests;
+			sourceTree = "<group>";
+		};
+		224CFBA800A9767787595F55 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8D17595884028CBBF2DDCC58 /* Countdown.app */,
+				7B1ADED25CE829FAB5920761 /* CountdownTests.xctest */,
+				075872AA87E4D30663FED3D9 /* CountdownUITests.xctest */,
+				14A67EC304BD10BE5D4FD42E /* CountdownWidget.appex */,
+				95BB08F949699E861A54961E /* CountdownWidgetTests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		333E407D1DC678EBD9A5553D = {
+			isa = PBXGroup;
+			children = (
+				11B1BB25901B860D96B56833 /* Config */,
+				6767D10D8C3EAE8191F4D394 /* CountdownApp */,
+				16571EA7FF48511E403E25A7 /* CountdownTests */,
+				D2D4FAC3E57F8E0AC927B151 /* CountdownUITests */,
+				FACBC215B86D5B0EAC43ED47 /* CountdownWidget */,
+				BD9657464D17A3E89220EECC /* CountdownWidgetTests */,
+				F9748E4AC3DD8F22BACB5162 /* Shared */,
+				224CFBA800A9767787595F55 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		3F4B6A69E9B8D31DFD2FCB50 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				64C6675F0E138BC197E1DA3E /* EventTheme+SwiftUI.swift */,
+			);
+			path = Design;
+			sourceTree = "<group>";
+		};
+		489F9BB3A4174D2F6619D6C2 /* Wizard */ = {
+			isa = PBXGroup;
+			children = (
+				6A3E46A96DC1519444110999 /* NewCountdownWizard.swift */,
+			);
+			path = Wizard;
+			sourceTree = "<group>";
+		};
+		6767D10D8C3EAE8191F4D394 /* CountdownApp */ = {
+			isa = PBXGroup;
+			children = (
+				787D10F7B21EB39AB95AA49A /* Assets.xcassets */,
+				0A1CAD2BC0FA8B71540E593A /* Countdown.entitlements */,
+				32B60F46EC6D04779DDDE940 /* Info.plist */,
+				FE2415D868FDA58F0149057F /* App */,
+				3F4B6A69E9B8D31DFD2FCB50 /* Design */,
+				07B0E078906B0A666EC01A0B /* Features */,
+				927998B1F7F29BDA706265E7 /* Services */,
+			);
+			path = CountdownApp;
+			sourceTree = "<group>";
+		};
+		927998B1F7F29BDA706265E7 /* Services */ = {
+			isa = PBXGroup;
+			children = (
+				5D818AC0C23950A66877C249 /* EventStore.swift */,
+				588671671E563ADAADEAB109 /* HolidayExtrasAccountService.swift */,
+				0777FD9811FCD7A904EB1180 /* HolidayExtrasAuthSession.swift */,
+				892D1045842CCAACF50A940D /* LocalNotificationService.swift */,
+				9A76EAAFB3A8DB2174C143FF /* PublicTravelAPI.swift */,
+				DBA19D9CD5DDFF1CA0004639 /* RecentFlightSelectionStore.swift */,
+			);
+			path = Services;
+			sourceTree = "<group>";
+		};
+		9E4EC794BACCC24059D9CB73 /* Events */ = {
+			isa = PBXGroup;
+			children = (
+				73EBEE13D7DFC66D7610A685 /* EventDetailView.swift */,
+				CD10B9B367D48CFB2A0C73BC /* EventEditorView.swift */,
+				7E58A44E24A492503F21208B /* EventsView.swift */,
+			);
+			path = Events;
+			sourceTree = "<group>";
+		};
+		A7EFE13B7B0E53E7DE5DA985 /* Sharing */ = {
+			isa = PBXGroup;
+			children = (
+				1B886E6C01F739FD3202C52B /* ActivityView.swift */,
+				48B62775F3E7B769FCCECA2C /* SharePreviewView.swift */,
+			);
+			path = Sharing;
+			sourceTree = "<group>";
+		};
+		B521862AA56EC6B62A012E5C /* Home */ = {
+			isa = PBXGroup;
+			children = (
+				F71B8CD0B36B70AF64A7F679 /* HomeView.swift */,
+			);
+			path = Home;
+			sourceTree = "<group>";
+		};
+		BD9657464D17A3E89220EECC /* CountdownWidgetTests */ = {
+			isa = PBXGroup;
+			children = (
+				334A71EF359BDB6197EE0E7F /* CountdownWidgetLayoutTests.swift */,
+			);
+			path = CountdownWidgetTests;
+			sourceTree = "<group>";
+		};
+		D2D4FAC3E57F8E0AC927B151 /* CountdownUITests */ = {
+			isa = PBXGroup;
+			children = (
+				E172E43DA20AEED49FEEE115 /* CountdownTripFlowUITests.swift */,
+			);
+			path = CountdownUITests;
+			sourceTree = "<group>";
+		};
+		F9748E4AC3DD8F22BACB5162 /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				9758579CE36D90F6D3AB1D3F /* CountdownEvent.swift */,
+				F2BD9F94EB8EBAB2411A1E3B /* SharedEventStorage.swift */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+		FACBC215B86D5B0EAC43ED47 /* CountdownWidget */ = {
+			isa = PBXGroup;
+			children = (
+				50F90CCFC774D95C5C0A9A12 /* CountdownWidget.entitlements */,
+				1C4DF780352225230409DEC4 /* CountdownWidget.swift */,
+				019E7C48D2A10B1F5AED9B12 /* CountdownWidgetBundle.swift */,
+				2076471679E4C02E104242B6 /* CountdownWidgetView.swift */,
+				9644E744D73322B4F35EBCAD /* Info.plist */,
+			);
+			path = CountdownWidget;
+			sourceTree = "<group>";
+		};
+		FE2415D868FDA58F0149057F /* App */ = {
+			isa = PBXGroup;
+			children = (
+				A95FB7404EAB8DEC398285B7 /* CountdownApp.swift */,
+				2B7A8A50A8E1475C813AB679 /* CountdownAppDelegate.swift */,
+				2E23D07B884735A8B92E5E9C /* RootTabView.swift */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		16FF52BF06B236C13C4E4061 /* CountdownWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = BDC58CE3EC602823814E56A0 /* Build configuration list for PBXNativeTarget "CountdownWidget" */;
+			buildPhases = (
+				85CF7A9BD4C7A31FED7D6BAA /* Sources */,
+				C4B82B4DE47D6E2266A3476C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CountdownWidget;
+			packageProductDependencies = (
+			);
+			productName = CountdownWidget;
+			productReference = 14A67EC304BD10BE5D4FD42E /* CountdownWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		2C5D3B4CFB05538F0A47BB9F /* CountdownUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = EFC38A2DEA93F35B280B80B5 /* Build configuration list for PBXNativeTarget "CountdownUITests" */;
+			buildPhases = (
+				BE63B8EEBAFDBC53A1A4842B /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				74C58B1CB5B504EC7FEDFECD /* PBXTargetDependency */,
+			);
+			name = CountdownUITests;
+			packageProductDependencies = (
+			);
+			productName = CountdownUITests;
+			productReference = 075872AA87E4D30663FED3D9 /* CountdownUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		4037DFE18CFA9F8AD731599D /* Countdown */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 15A1A1F996CE66A38FAEA53F /* Build configuration list for PBXNativeTarget "Countdown" */;
+			buildPhases = (
+				D184F2883CD2CA13ECC93729 /* Sources */,
+				60B9A2E843439483B2D47458 /* Resources */,
+				ADEF4334F35C7596B1A78C91 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				F9C01DD0A50CD5DF60F9EDD5 /* PBXTargetDependency */,
+			);
+			name = Countdown;
+			packageProductDependencies = (
+			);
+			productName = Countdown;
+			productReference = 8D17595884028CBBF2DDCC58 /* Countdown.app */;
+			productType = "com.apple.product-type.application";
+		};
+		73189634E96347A1D5C173C0 /* CountdownWidgetTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B31F790EBE679D67C703A87B /* Build configuration list for PBXNativeTarget "CountdownWidgetTests" */;
+			buildPhases = (
+				6B78FB3F95A0FA1316C2B92B /* Sources */,
+				70A6A2CF01416C174324A87C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CountdownWidgetTests;
+			packageProductDependencies = (
+			);
+			productName = CountdownWidgetTests;
+			productReference = 95BB08F949699E861A54961E /* CountdownWidgetTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		998CA6FFCDFB6AD59A44765A /* CountdownTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F56D7C105DBCF34977457E42 /* Build configuration list for PBXNativeTarget "CountdownTests" */;
+			buildPhases = (
+				3FB7FC0AD56675904A1EF0D0 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				475E9C963900B0374BD469C3 /* PBXTargetDependency */,
+			);
+			name = CountdownTests;
+			packageProductDependencies = (
+			);
+			productName = CountdownTests;
+			productReference = 7B1ADED25CE829FAB5920761 /* CountdownTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		9207444C73EA95B3F6AD2178 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					16FF52BF06B236C13C4E4061 = {
+						DevelopmentTeam = X5UNQSDU5P;
+						ProvisioningStyle = Automatic;
+					};
+					2C5D3B4CFB05538F0A47BB9F = {
+						DevelopmentTeam = X5UNQSDU5P;
+						ProvisioningStyle = Automatic;
+						TestTargetID = 4037DFE18CFA9F8AD731599D;
+					};
+					4037DFE18CFA9F8AD731599D = {
+						DevelopmentTeam = X5UNQSDU5P;
+						ProvisioningStyle = Automatic;
+					};
+					73189634E96347A1D5C173C0 = {
+						DevelopmentTeam = X5UNQSDU5P;
+						ProvisioningStyle = Automatic;
+					};
+					998CA6FFCDFB6AD59A44765A = {
+						DevelopmentTeam = X5UNQSDU5P;
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = E426BF6BD3EA30A242BF7E35 /* Build configuration list for PBXProject "Countdown" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 333E407D1DC678EBD9A5553D;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 224CFBA800A9767787595F55 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				4037DFE18CFA9F8AD731599D /* Countdown */,
+				998CA6FFCDFB6AD59A44765A /* CountdownTests */,
+				2C5D3B4CFB05538F0A47BB9F /* CountdownUITests */,
+				16FF52BF06B236C13C4E4061 /* CountdownWidget */,
+				73189634E96347A1D5C173C0 /* CountdownWidgetTests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		60B9A2E843439483B2D47458 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D15C8BDD2408D101B93F2687 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		70A6A2CF01416C174324A87C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				590717BED1D5D82172037F00 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C4B82B4DE47D6E2266A3476C /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FA25EA6F51F872813462923C /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		3FB7FC0AD56675904A1EF0D0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A516C4A202BDA958800CDF46 /* CountdownEventTests.swift in Sources */,
+				6E036E04B8B65D5CE8775956 /* HolidayExtrasAccountServiceTests.swift in Sources */,
+				9DD11F62A890D148131DACCD /* HolidayExtrasAuthSessionTests.swift in Sources */,
+				C3021EA8BB2A7CE6F294E3D1 /* LocalNotificationServiceTests.swift in Sources */,
+				3F1C6B678156F25664E39CB9 /* PublicTravelAPITests.swift in Sources */,
+				292B736E8AF98528A615A97C /* RecentFlightSelectionStoreTests.swift in Sources */,
+				C8C8726D50CD0513B4B912D5 /* ShareImageRendererTests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6B78FB3F95A0FA1316C2B92B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6C514E3B42D543FC39827510 /* CountdownEvent.swift in Sources */,
+				812B86949F9AC659C7860449 /* CountdownWidgetLayoutTests.swift in Sources */,
+				1D589E0AD23F671D0621F867 /* CountdownWidgetView.swift in Sources */,
+				566407FEF6DB94D23AF8B1CF /* SharedEventStorage.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		85CF7A9BD4C7A31FED7D6BAA /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5098049335A329A01AED2957 /* CountdownEvent.swift in Sources */,
+				44AD6AD75AE9FAACAB93FCE2 /* CountdownWidget.swift in Sources */,
+				C988B3D3264FCADD03A09913 /* CountdownWidgetBundle.swift in Sources */,
+				F2E979878E0CEB168CD9FDED /* CountdownWidgetView.swift in Sources */,
+				598B1D18C3CD947774C5656A /* SharedEventStorage.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BE63B8EEBAFDBC53A1A4842B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				156B919A456B30E677E12A3B /* CountdownTripFlowUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		D184F2883CD2CA13ECC93729 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				26A702DC745618E0AF81941E /* ActivityView.swift in Sources */,
+				190AD8EC6CCE231B4026245D /* CountdownApp.swift in Sources */,
+				C6913F7E06F30321A5667B39 /* CountdownAppDelegate.swift in Sources */,
+				180E76EFA48AF341CAFBE96C /* CountdownEvent.swift in Sources */,
+				7C28CD5A4E39496933FAA38D /* EventDetailView.swift in Sources */,
+				0B011815B981778978C4AE1F /* EventEditorView.swift in Sources */,
+				A92BC0FA068A0223D864CC09 /* EventStore.swift in Sources */,
+				1E400D614E0B37BBBB6C6A0A /* EventTheme+SwiftUI.swift in Sources */,
+				28FC227162D48FF9D27E6715 /* EventsView.swift in Sources */,
+				A4C0239270D993E8A3F05873 /* HolidayExtrasAccountService.swift in Sources */,
+				03A485F7A4E108D2344B4D4F /* HolidayExtrasAuthSession.swift in Sources */,
+				D547B55BBDED22947A428429 /* HomeView.swift in Sources */,
+				5658F087621F2CB6D70C0A95 /* LocalNotificationService.swift in Sources */,
+				2C4AF12DD7B21623015CA651 /* NewCountdownWizard.swift in Sources */,
+				98FC5FE209E8D79DC6F0A2F5 /* PublicTravelAPI.swift in Sources */,
+				B7BC8D66F0C8B249C309FCE9 /* RecentFlightSelectionStore.swift in Sources */,
+				9B1B100D4DDFC26E8E2758EE /* RootTabView.swift in Sources */,
+				8EFFF07BF0BEF0FD853A4E86 /* SharePreviewView.swift in Sources */,
+				ABB598F8B4F76AB747617C61 /* SharedEventStorage.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		475E9C963900B0374BD469C3 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4037DFE18CFA9F8AD731599D /* Countdown */;
+			targetProxy = 28C4EF59D6C8C3471BB0088E /* PBXContainerItemProxy */;
+		};
+		74C58B1CB5B504EC7FEDFECD /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 4037DFE18CFA9F8AD731599D /* Countdown */;
+			targetProxy = 5617CA005CA58BDE58C18B1A /* PBXContainerItemProxy */;
+		};
+		F9C01DD0A50CD5DF60F9EDD5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 16FF52BF06B236C13C4E4061 /* CountdownWidget */;
+			targetProxy = 0C98B0D2C0BBAFF012497952 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		00E22A3AAD08B3B13A684423 /* Debug-Prod */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.widgettests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Debug-Prod";
+		};
+		1520B063C3BAE106FFD0A2FB /* Debug-Staging */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.widgettests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Debug-Staging";
+		};
+		2C4B4B266BF3AC8C76EFC56D /* Debug-Prod */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Countdown.app/Countdown";
+			};
+			name = "Debug-Prod";
+		};
+		3C50362F5B3FC13548587CCE /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Countdown;
+			};
+			name = Release;
+		};
+		4D14D0C503A70109A24FB726 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Countdown.app/Countdown";
+			};
+			name = Release;
+		};
+		4FED7DAF030CF356E5EB76DA /* Debug-Staging */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = CountdownWidget/CountdownWidget.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = CountdownWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.widget;
+				PRODUCT_NAME = CountdownWidget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Debug-Staging";
+		};
+		5B23A0091FF67DE3BD399E95 /* Debug-Prod */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Countdown;
+			};
+			name = "Debug-Prod";
+		};
+		6780E9EAB12076C130932C24 /* Debug-Staging */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = Countdown;
+			};
+			name = "Debug-Staging";
+		};
+		734C421AE64B89AED275E5DB /* Debug-Prod */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = CountdownApp/Countdown.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = CountdownApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown;
+				PRODUCT_NAME = Countdown;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Debug-Prod";
+		};
+		7B2F1672507EB4B5A1EC50E0 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = CountdownWidget/CountdownWidget.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = CountdownWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.widget;
+				PRODUCT_NAME = CountdownWidget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		7F467938443E584CFE48921A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = CountdownApp/Countdown.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = CountdownApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown;
+				PRODUCT_NAME = Countdown;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		8125F8114B5B38EFD1B82B55 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.widgettests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		874537B0F49E74B7CDB5532D /* Debug-Staging */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = CountdownApp/Countdown.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = CountdownApp/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown;
+				PRODUCT_NAME = Countdown;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Debug-Staging";
+		};
+		A6503C63C14ABB7EA8C11965 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = FFA4EFEF6BBCA3023212685C /* Prod.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = X5UNQSDU5P;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		AD32155AEA4E5ECBCC8487E2 /* Debug-Prod */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = FFA4EFEF6BBCA3023212685C /* Prod.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = X5UNQSDU5P;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = "Debug-Prod";
+		};
+		BBDAD9ACCD54CD732ECABF64 /* Debug-Staging */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Countdown.app/Countdown";
+			};
+			name = "Debug-Staging";
+		};
+		DA3024DB848CE86630B5A3AD /* Debug-Prod */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = CountdownWidget/CountdownWidget.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				INFOPLIST_FILE = CountdownWidget/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.holidayextras.countdown.widget;
+				PRODUCT_NAME = CountdownWidget;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Debug-Prod";
+		};
+		EC6A1F0A8DE12CE86AA8C431 /* Debug-Staging */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 3EAC8451CD3EABB9129007BB /* Staging.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = X5UNQSDU5P;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = "Debug-Staging";
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		15A1A1F996CE66A38FAEA53F /* Build configuration list for PBXNativeTarget "Countdown" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				734C421AE64B89AED275E5DB /* Debug-Prod */,
+				874537B0F49E74B7CDB5532D /* Debug-Staging */,
+				7F467938443E584CFE48921A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Debug-Prod";
+		};
+		B31F790EBE679D67C703A87B /* Build configuration list for PBXNativeTarget "CountdownWidgetTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				00E22A3AAD08B3B13A684423 /* Debug-Prod */,
+				1520B063C3BAE106FFD0A2FB /* Debug-Staging */,
+				8125F8114B5B38EFD1B82B55 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Debug-Prod";
+		};
+		BDC58CE3EC602823814E56A0 /* Build configuration list for PBXNativeTarget "CountdownWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DA3024DB848CE86630B5A3AD /* Debug-Prod */,
+				4FED7DAF030CF356E5EB76DA /* Debug-Staging */,
+				7B2F1672507EB4B5A1EC50E0 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Debug-Prod";
+		};
+		E426BF6BD3EA30A242BF7E35 /* Build configuration list for PBXProject "Countdown" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				AD32155AEA4E5ECBCC8487E2 /* Debug-Prod */,
+				EC6A1F0A8DE12CE86AA8C431 /* Debug-Staging */,
+				A6503C63C14ABB7EA8C11965 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Debug-Prod";
+		};
+		EFC38A2DEA93F35B280B80B5 /* Build configuration list for PBXNativeTarget "CountdownUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5B23A0091FF67DE3BD399E95 /* Debug-Prod */,
+				6780E9EAB12076C130932C24 /* Debug-Staging */,
+				3C50362F5B3FC13548587CCE /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Debug-Prod";
+		};
+		F56D7C105DBCF34977457E42 /* Build configuration list for PBXNativeTarget "CountdownTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				2C4B4B266BF3AC8C76EFC56D /* Debug-Prod */,
+				BBDAD9ACCD54CD732ECABF64 /* Debug-Staging */,
+				4D14D0C503A70109A24FB726 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = "Debug-Prod";
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 9207444C73EA95B3F6AD2178 /* Project object */;
+}

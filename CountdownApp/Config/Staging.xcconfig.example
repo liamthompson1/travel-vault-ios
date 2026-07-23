@@ -1,0 +1,4 @@
+// Copy this file to Staging.xcconfig and provide the staging credentials.
+TRAVELLER_KEY = YOUR_STAGING_TRAVELLER_KEY
+TRAVELLER_URL = https:/$()/apigw-staging.holidayextras.com/traveller-api/graphql
+FIREBASE_API_KEY = YOUR_STAGING_FIREBASE_API_KEY

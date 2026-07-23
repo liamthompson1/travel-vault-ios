@@ -1,0 +1,154 @@
+name: Countdown
+options:
+  bundleIdPrefix: com.holidayextras
+  deploymentTarget:
+    iOS: "26.0"
+  xcodeVersion: "26.0"
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: X5UNQSDU5P
+configs:
+  Debug-Staging: debug
+  Debug-Prod: debug
+  Release: release
+configFiles:
+  Debug-Staging: CountdownApp/Config/Staging.xcconfig
+  Debug-Prod: CountdownApp/Config/Prod.xcconfig
+  Release: CountdownApp/Config/Prod.xcconfig
+targets:
+  Countdown:
+    type: application
+    platform: iOS
+    sources:
+      - path: CountdownApp
+        excludes:
+          - Config/**
+          - DesignAssets/**
+      - path: Shared
+    info:
+      path: CountdownApp/Info.plist
+      properties:
+        CFBundleDisplayName: Countdown
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        ITSAppUsesNonExemptEncryption: false
+        TRAVELLER_KEY: "$(TRAVELLER_KEY)"
+        TRAVELLER_URL: "$(TRAVELLER_URL)"
+        FIREBASE_API_KEY: "$(FIREBASE_API_KEY)"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        "UISupportedInterfaceOrientations~ipad":
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        CFBundleURLTypes:
+          - CFBundleURLName: com.holidayextras.countdown
+            CFBundleURLSchemes:
+              - holidaycountdown
+    entitlements:
+      path: CountdownApp/Countdown.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.holidayextras.countdown
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.holidayextras.countdown
+        PRODUCT_NAME: Countdown
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+    dependencies:
+      - target: CountdownWidget
+
+  CountdownWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: CountdownWidget
+      - path: Shared
+      - path: CountdownApp/Assets.xcassets
+    info:
+      path: CountdownWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Countdown Widget
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "1"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    entitlements:
+      path: CountdownWidget/CountdownWidget.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.holidayextras.countdown
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.holidayextras.countdown.widget
+        PRODUCT_NAME: CountdownWidget
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+
+  CountdownTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: CountdownTests
+    dependencies:
+      - target: Countdown
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.holidayextras.countdown.tests
+        GENERATE_INFOPLIST_FILE: YES
+
+  CountdownUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: CountdownUITests
+    dependencies:
+      - target: Countdown
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.holidayextras.countdown.uitests
+        GENERATE_INFOPLIST_FILE: YES
+
+  CountdownWidgetTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: CountdownWidgetTests
+      - path: CountdownWidget/CountdownWidgetView.swift
+      - path: Shared
+      - path: CountdownApp/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.holidayextras.countdown.widgettests
+        GENERATE_INFOPLIST_FILE: YES
+
+schemes:
+  Countdown:
+    shared: true
+    build:
+      targets:
+        Countdown: all
+        CountdownWidget: all
+        CountdownTests: [test]
+        CountdownUITests: [test]
+    run:
+      config: Debug-Prod
+    test:
+      config: Debug-Staging
+      targets:
+        - CountdownTests
+        - CountdownWidgetTests
+        - CountdownUITests
+    archive:
+      config: Release
