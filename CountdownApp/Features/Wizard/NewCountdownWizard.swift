@@ -5,6 +5,7 @@ import UIKit
 
 struct NewCountdownWizard: View {
     @Environment(EventStore.self) private var store
+    @Environment(CountdownCelebrationController.self) private var celebrationController
     @Environment(\.dismiss) private var dismiss
 
     @AppStorage("holidayExtrasAccountEmail") private var savedHolidayExtrasAccountEmail = ""
@@ -32,6 +33,9 @@ struct NewCountdownWizard: View {
     @State private var isEditingHolidaySummary = false
     @State private var selectedPhoto: PhotosPickerItem?
     @State private var photoData: Data?
+    @State private var countdownImageCrop = EventImageCrop.centered
+    @State private var widgetImageCrop = EventImageCrop.centered
+    @State private var photoCropRequest: PhotoCropRequest?
     @State private var isFeatured = false
     @State private var notificationSettings = EventNotificationSettings.off
     @State private var holidayExtrasEmail = ""
@@ -41,24 +45,77 @@ struct NewCountdownWizard: View {
     var body: some View {
         NavigationStack(path: $path) {
             OccasionStep { selectedCategory in
+                CountdownAnalytics.trackCapture(
+                    "countdown_category",
+                    value: selectedCategory.rawValue
+                )
                 configure(for: selectedCategory)
                 Task { @MainActor in
                     await Task.yield()
                     push(selectedCategory == .holiday ? .airport : .essentials(selectedCategory))
                 }
             }
-            .wizardNavigation(title: "New countdown", close: dismiss.callAsFunction)
+            .wizardNavigation(title: "New countdown", close: closeWizard)
             .navigationDestination(for: WizardStep.self) { step in
                 stepView(step)
-                    .wizardNavigation(title: wizardNavigationTitle(for: step), close: dismiss.callAsFunction)
+                    .wizardNavigation(title: wizardNavigationTitle(for: step), close: closeWizard)
             }
         }
+        .trackCountdownRageTaps()
         .interactiveDismissDisabled()
         .task(id: selectedPhoto) {
             guard let selectedPhoto else { return }
-            photoData = try? await selectedPhoto.loadTransferable(type: Data.self)
+            defer { self.selectedPhoto = nil }
+
+            guard let data = try? await selectedPhoto.loadTransferable(type: Data.self),
+                  UIImage(data: data) != nil else {
+                CountdownAnalytics.trackError(
+                    code: "photo-load-failed",
+                    component: "photo"
+                )
+                errorMessage = "That photo couldn’t be loaded. Please choose another one."
+                return
+            }
+
+            CountdownAnalytics.trackAutomatic(
+                "photo_loaded",
+                value: "wizard"
+            )
+            photoCropRequest = PhotoCropRequest(
+                imageData: data,
+                title: title,
+                initialCountdownCrop: .centered,
+                initialWidgetCrop: .centered,
+                replacesImage: true
+            )
+        }
+        .fullScreenCover(item: $photoCropRequest) { request in
+            PhotoCropFlow(
+                imageData: request.imageData,
+                title: request.title,
+                initialCountdownCrop: request.initialCountdownCrop,
+                initialWidgetCrop: request.initialWidgetCrop
+            ) { countdownCrop, widgetCrop in
+                photoData = request.imageData
+                countdownImageCrop = countdownCrop
+                widgetImageCrop = widgetCrop
+                photoCropRequest = nil
+                CountdownAnalytics.trackAutomatic(
+                    "photo_crop_applied",
+                    value: "wizard"
+                )
+            }
+        }
+        .onChange(of: photoCropRequest) { oldValue, newValue in
+            guard oldValue != nil, newValue == nil else { return }
+            if let stage = path.last?.analyticsStage {
+                CountdownAnalytics.trackCreationStage(stage)
+            } else {
+                CountdownAnalytics.trackCreationStage(.type)
+            }
         }
         .onAppear {
+            CountdownAnalytics.trackCreationStage(.type)
             isFeatured = store.events.isEmpty
             RecentFlightSelectionStore.shared.configure(
                 userKey: savedHolidayExtrasAccountEmail
@@ -74,12 +131,45 @@ struct NewCountdownWizard: View {
             }
 #endif
         }
+        .onChange(of: path) { oldPath, path in
+            if path.count < oldPath.count {
+                CountdownAnalytics.trackClick(
+                    "wizard_back",
+                    value: oldPath.last?.analyticsStage.rawValue
+                        ?? CountdownAnalytics.CreationStage.type.rawValue
+                )
+            } else if path.count > oldPath.count {
+                CountdownAnalytics.trackAutomatic(
+                    "wizard_advanced",
+                    value: path.last?.analyticsStage.rawValue
+                        ?? CountdownAnalytics.CreationStage.type.rawValue
+                )
+            }
+            guard let stage = path.last?.analyticsStage else { return }
+            CountdownAnalytics.trackCreationStage(stage)
+        }
         .alert("Something needs attention", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
-        )) { Button("OK") { errorMessage = nil } } message: {
+        )) {
+            Button("OK") {
+                CountdownAnalytics.trackClick(
+                    "wizard_error_acknowledged"
+                )
+                errorMessage = nil
+            }
+        } message: {
             Text(errorMessage ?? "Please try again.")
         }
+    }
+
+    private func closeWizard() {
+        CountdownAnalytics.trackClick(
+            "wizard_abandoned",
+            value: path.last?.analyticsStage.rawValue
+                ?? CountdownAnalytics.CreationStage.type.rawValue
+        )
+        dismiss()
     }
 
     private func wizardNavigationTitle(for step: WizardStep) -> String {
@@ -106,10 +196,18 @@ struct NewCountdownWizard: View {
                 includesTime: $includesTime,
                 repeatsYearly: $repeatsYearly,
                 onCreate: { essentials in
+                    CountdownAnalytics.trackClick(
+                        "wizard_quick_create_selected",
+                        value: essentials.category.rawValue
+                    )
                     apply(essentials)
                     push(.notifications(essentials.category))
                 },
                 onCustomise: { essentials in
+                    CountdownAnalytics.trackClick(
+                        "wizard_customise_selected",
+                        value: essentials.category.rawValue
+                    )
                     apply(essentials)
                     push(.style(essentials.category))
                 }
@@ -118,10 +216,17 @@ struct NewCountdownWizard: View {
         case .airport:
             DepartureAirportStep(
                 onSelect: { airport in
+                    CountdownAnalytics.trackCapture(
+                        "departure_airport_selected",
+                        value: airport.code
+                    )
                     selectDepartureAirport(airport)
                     advanceHoliday(to: .tripDepartureDate(airport))
                 },
                 onSkip: {
+                    CountdownAnalytics.trackClick(
+                        "departure_airport_skipped"
+                    )
                     selectDepartureAirport(nil)
                     advanceHoliday(to: .tripDepartureDate(nil))
                 }
@@ -133,6 +238,10 @@ struct NewCountdownWizard: View {
                 title: $title,
                 note: $note
             ) {
+                CountdownAnalytics.trackClick(
+                    "countdown_details_continued",
+                    value: category.rawValue
+                )
                 advanceHoliday(to: .style(.holiday))
             }
 
@@ -142,6 +251,10 @@ struct NewCountdownWizard: View {
                 targetDate: $targetDate,
                 initialSelection: isEditingHolidaySummary ? targetDate : nil
             ) {
+                CountdownAnalytics.trackCapture(
+                    "departure_date_selected",
+                    value: airport == nil ? "without-airport" : "with-airport"
+                )
                 let departureDate = selectTripDepartureDate($0)
                 if let airport {
                     recentOutboundCodes = RecentFlightSelectionStore.shared.recentCodes(
@@ -163,6 +276,10 @@ struct NewCountdownWizard: View {
                 departureDate: departureDate,
                 returnDate: $tripEndDate
             ) { date in
+                CountdownAnalytics.trackCapture(
+                    "return_date_selected",
+                    value: date == nil ? "none" : "selected"
+                )
                 tripEndDate = date
                 if finishHolidaySummaryEdit() { return }
                 if let departureAirport,
@@ -204,6 +321,10 @@ struct NewCountdownWizard: View {
                 prefetchedFlights: $prefetchedFlights,
                 recentCodes: recentOutboundCodes,
                 onRemoveRecent: { code in
+                    CountdownAnalytics.trackClick(
+                        "recent_flight_removed",
+                        value: "outbound:\(code)"
+                    )
                     RecentFlightSelectionStore.shared.remove(
                         code: code,
                         origin: airport.code,
@@ -215,6 +336,10 @@ struct NewCountdownWizard: View {
                     )
                 },
                 onClearRecents: {
+                    CountdownAnalytics.trackClick(
+                        "recent_flights_cleared",
+                        value: "outbound"
+                    )
                     RecentFlightSelectionStore.shared.clear(
                         origin: airport.code,
                         direction: TripFlightLeg.outbound.recentDirection
@@ -222,6 +347,10 @@ struct NewCountdownWizard: View {
                     recentOutboundCodes = []
                 },
                 onSelect: { flight in
+                    CountdownAnalytics.trackCapture(
+                        "flight_selected",
+                        value: "outbound:\(flight.displayNumber)"
+                    )
                     applyOutboundFlight(flight)
                     RecentFlightSelectionStore.shared.record(
                         code: flight.displayNumber,
@@ -231,6 +360,10 @@ struct NewCountdownWizard: View {
                     advanceHoliday(to: .tripReturnDate(departureDate))
                 },
                 onSkip: {
+                    CountdownAnalytics.trackClick(
+                        "flight_skipped",
+                        value: TripFlightLeg.outbound.recentDirection
+                    )
                     clearSelectedFlight()
                     advanceHoliday(to: .tripReturnDate(departureDate))
                 }
@@ -248,6 +381,10 @@ struct NewCountdownWizard: View {
                 prefetchedFlights: $prefetchedReturnFlights,
                 recentCodes: recentReturnCodes,
                 onRemoveRecent: { code in
+                    CountdownAnalytics.trackClick(
+                        "recent_flight_removed",
+                        value: "return:\(code)"
+                    )
                     RecentFlightSelectionStore.shared.remove(
                         code: code,
                         origin: originCode,
@@ -259,6 +396,10 @@ struct NewCountdownWizard: View {
                     )
                 },
                 onClearRecents: {
+                    CountdownAnalytics.trackClick(
+                        "recent_flights_cleared",
+                        value: "return"
+                    )
                     RecentFlightSelectionStore.shared.clear(
                         origin: originCode,
                         direction: TripFlightLeg.return.recentDirection
@@ -266,6 +407,10 @@ struct NewCountdownWizard: View {
                     recentReturnCodes = []
                 },
                 onSelect: { flight in
+                    CountdownAnalytics.trackCapture(
+                        "flight_selected",
+                        value: "return:\(flight.displayNumber)"
+                    )
                     applyReturnFlight(flight)
                     RecentFlightSelectionStore.shared.record(
                         code: flight.displayNumber,
@@ -275,6 +420,10 @@ struct NewCountdownWizard: View {
                     advanceHoliday(to: .notifications(.holiday))
                 },
                 onSkip: {
+                    CountdownAnalytics.trackClick(
+                        "flight_skipped",
+                        value: TripFlightLeg.return.recentDirection
+                    )
                     clearReturnFlight()
                     advanceHoliday(to: .notifications(.holiday))
                 }
@@ -287,6 +436,10 @@ struct NewCountdownWizard: View {
                 destination: $destinationName
             ) {
                 let destination = destinationName.trimmingCharacters(in: .whitespacesAndNewlines)
+                CountdownAnalytics.trackCapture(
+                    "destination_selected",
+                    value: destination.isEmpty ? arrivalCity : destination
+                )
                 applyDestination(destination)
                 updateSuggestedTitle(using: destination.isEmpty ? arrivalCity : destination)
                 advanceHoliday(to: .holidaySummary(HolidaySummaryState(
@@ -300,18 +453,41 @@ struct NewCountdownWizard: View {
                 theme: $theme,
                 selectedPhoto: $selectedPhoto,
                 photoData: photoData,
-                isFeatured: $isFeatured
-            ) {
-                category = styleCategory
-                if styleCategory == .holiday {
-                    advanceHoliday(to: .notifications(.holiday))
-                } else {
-                    push(.notifications(styleCategory))
+                countdownImageCrop: countdownImageCrop,
+                isFeatured: $isFeatured,
+                onAdjustPhoto: {
+                    CountdownAnalytics.trackClick(
+                        "wizard_photo_reposition_opened"
+                    )
+                    guard let photoData else { return }
+                    photoCropRequest = PhotoCropRequest(
+                        imageData: photoData,
+                        title: title,
+                        initialCountdownCrop: countdownImageCrop,
+                        initialWidgetCrop: widgetImageCrop,
+                        replacesImage: false
+                    )
+                },
+                onContinue: {
+                    CountdownAnalytics.trackClick(
+                        "countdown_style_continued",
+                        value: "\(theme.rawValue):photo-\(photoData != nil):main-\(isFeatured)"
+                    )
+                    category = styleCategory
+                    if styleCategory == .holiday {
+                        advanceHoliday(to: .notifications(.holiday))
+                    } else {
+                        push(.notifications(styleCategory))
+                    }
                 }
-            }
+            )
 
         case .notifications(let notificationCategory):
             CountdownNotificationStep(settings: $notificationSettings) {
+                CountdownAnalytics.trackClick(
+                    "reminders_continued",
+                    value: notificationSettings.cadence.rawValue
+                )
                 Task { await prepareNotifications(for: notificationCategory) }
             }
 
@@ -321,6 +497,9 @@ struct NewCountdownWizard: View {
                 departureAirport: summary.departureAirport,
                 onEdit: beginHolidaySummaryEdit
             ) {
+                CountdownAnalytics.trackClick(
+                    "holiday_summary_continued"
+                )
                 push(.holidayExtrasAccount)
             }
 
@@ -330,12 +509,19 @@ struct NewCountdownWizard: View {
                 imageData: imageData,
                 buttonTitle: "Start countdown"
             ) {
+                CountdownAnalytics.trackClick(
+                    "countdown_summary_started",
+                    value: event.category.rawValue
+                )
                 save(event, imageData: imageData)
             }
 
         case .holidayExtrasAccount:
             HolidayExtrasAccountStep(
                 email: $holidayExtrasEmail,
+                onSkip: {
+                    save()
+                },
                 onBegin: beginHolidayCountdown,
                 onRequestCode: requestHolidayExtrasCode,
                 onVerifyCode: verifyHolidayExtrasCode,
@@ -357,6 +543,8 @@ struct NewCountdownWizard: View {
             category: eventCategory,
             theme: theme,
             note: note.trimmingCharacters(in: .whitespacesAndNewlines),
+            countdownImageCrop: photoData == nil ? nil : countdownImageCrop,
+            widgetImageCrop: photoData == nil ? nil : widgetImageCrop,
             isFeatured: isFeatured,
             recurrence: eventCategory == .birthday || repeatsYearly ? .yearly : nil,
             travelDetails: eventCategory == .holiday ? travelDetails : nil,
@@ -390,6 +578,9 @@ struct NewCountdownWizard: View {
         isEditingHolidaySummary = false
         selectedPhoto = nil
         photoData = nil
+        countdownImageCrop = .centered
+        widgetImageCrop = .centered
+        photoCropRequest = nil
         notificationSettings = .off
         holidayExtrasEmail = selectedCategory == .holiday ? savedHolidayExtrasAccountEmail : ""
         RecentFlightSelectionStore.shared.configure(
@@ -525,12 +716,27 @@ struct NewCountdownWizard: View {
         prefetchedFlights = nil
 
         Task {
-            let flights = try? await PublicTravelAPI.shared.searchFlights(
-                origin: departureAirport.code,
-                departureDate: day
-            )
-            guard flightPrefetchKey == key else { return }
-            prefetchedFlights = flights ?? []
+            do {
+                let flights = try await PublicTravelAPI.shared.searchFlights(
+                    origin: departureAirport.code,
+                    departureDate: day
+                )
+                guard flightPrefetchKey == key else { return }
+                prefetchedFlights = flights
+                CountdownAnalytics.trackAutomatic(
+                    "flight_prefetch_completed",
+                    value: "outbound:\(flights.count)"
+                )
+            } catch {
+                guard flightPrefetchKey == key else { return }
+                flightPrefetchKey = nil
+                prefetchedFlights = nil
+                CountdownAnalytics.trackError(
+                    code: "flight-prefetch-fail",
+                    component: "flight-lookup",
+                    supplier: "travel-api"
+                )
+            }
         }
     }
 
@@ -547,17 +753,36 @@ struct NewCountdownWizard: View {
         prefetchedReturnFlights = nil
 
         Task {
-            let flights = try? await PublicTravelAPI.shared.searchFlights(
-                origin: origin,
-                destination: destination,
-                departureDate: day
-            )
-            guard returnFlightPrefetchKey == key else { return }
-            prefetchedReturnFlights = flights ?? []
+            do {
+                let flights = try await PublicTravelAPI.shared.searchFlights(
+                    origin: origin,
+                    destination: destination,
+                    departureDate: day
+                )
+                guard returnFlightPrefetchKey == key else { return }
+                prefetchedReturnFlights = flights
+                CountdownAnalytics.trackAutomatic(
+                    "flight_prefetch_completed",
+                    value: "return:\(flights.count)"
+                )
+            } catch {
+                guard returnFlightPrefetchKey == key else { return }
+                returnFlightPrefetchKey = nil
+                prefetchedReturnFlights = nil
+                CountdownAnalytics.trackError(
+                    code: "flight-prefetch-fail",
+                    component: "flight-lookup",
+                    supplier: "travel-api"
+                )
+            }
         }
     }
 
     private func beginHolidaySummaryEdit(_ step: WizardStep) {
+        CountdownAnalytics.trackClick(
+            "holiday_summary_edit_opened",
+            value: step.analyticsStage.rawValue
+        )
         isEditingHolidaySummary = true
         push(step)
     }
@@ -571,6 +796,10 @@ struct NewCountdownWizard: View {
     @discardableResult
     private func finishHolidaySummaryEdit() -> Bool {
         guard isEditingHolidaySummary else { return false }
+        CountdownAnalytics.trackAutomatic(
+            "holiday_summary_edit_completed",
+            value: path.last?.analyticsStage.rawValue ?? "unknown"
+        )
         isEditingHolidaySummary = false
         if !path.isEmpty { path.removeLast() }
         refreshHolidaySummarySnapshot()
@@ -589,10 +818,15 @@ struct NewCountdownWizard: View {
     }
 
     private func save() {
+        let event = draftEvent
         do {
-            try store.save(draftEvent, newImageData: photoData)
-            dismiss()
+            try store.save(event, newImageData: photoData)
+            finishCreation(with: event)
         } catch {
+            CountdownAnalytics.trackError(
+                code: "save-failed",
+                component: "countdown"
+            )
             errorMessage = error.localizedDescription
         }
     }
@@ -600,8 +834,12 @@ struct NewCountdownWizard: View {
     private func save(_ event: CountdownEvent, imageData: Data?) {
         do {
             try store.save(event, newImageData: imageData)
-            dismiss()
+            finishCreation(with: event)
         } catch {
+            CountdownAnalytics.trackError(
+                code: "save-failed",
+                component: "countdown"
+            )
             errorMessage = error.localizedDescription
         }
     }
@@ -610,12 +848,20 @@ struct NewCountdownWizard: View {
     private func beginHolidayCountdown(email: String) async throws -> HolidayExtrasAccountOutcome {
         let email = HolidayExtrasAccountService.normalized(email)
         if let idToken = await HolidayExtrasAuthSession.shared.idToken(for: email) {
+            CountdownAnalytics.trackAutomatic(
+                "holiday_extras_account_result",
+                value: "cached-session"
+            )
             try await finishHolidayCountdown(email: email, idToken: idToken)
             return .completed
         }
 
         switch try await HolidayExtrasAccountService.shared.createOrConnect(email: email) {
         case .created(let firebaseCustomToken):
+            CountdownAnalytics.trackAutomatic(
+                "holiday_extras_account_result",
+                value: "created"
+            )
             let idToken = try await HolidayExtrasAuthSession.shared.signIn(
                 email: email,
                 firebaseCustomToken: firebaseCustomToken
@@ -624,11 +870,21 @@ struct NewCountdownWizard: View {
             return .completed
 
         case .existing(let otpAlreadyRequested):
+            CountdownAnalytics.trackAutomatic(
+                "holiday_extras_account_result",
+                value: otpAlreadyRequested
+                    ? "existing-code-ready"
+                    : "existing"
+            )
             if otpAlreadyRequested {
                 return .verificationRequired(phoneEnding: nil)
             }
             do {
                 let phoneEnding = try await HolidayExtrasAccountService.shared.requestOTP(email: email)
+                CountdownAnalytics.trackAutomatic(
+                    "holiday_extras_otp_request_succeeded",
+                    value: "initial"
+                )
                 return .verificationRequired(phoneEnding: phoneEnding)
             } catch HolidayExtrasAccountError.verificationUnavailable {
                 return .passwordRequired
@@ -640,6 +896,10 @@ struct NewCountdownWizard: View {
     private func requestHolidayExtrasCode(email: String) async throws -> HolidayExtrasAccountOutcome {
         do {
             let phoneEnding = try await HolidayExtrasAccountService.shared.requestOTP(email: email)
+            CountdownAnalytics.trackAutomatic(
+                "holiday_extras_otp_request_succeeded",
+                value: "requested"
+            )
             return .verificationRequired(phoneEnding: phoneEnding)
         } catch HolidayExtrasAccountError.verificationUnavailable {
             return .passwordRequired
@@ -672,13 +932,41 @@ struct NewCountdownWizard: View {
 
     private func finishHolidayCountdown(email: String, idToken: String) async throws {
         var event = draftEvent
-        event.holidayExtrasTripID = try await HolidayExtrasAccountService.shared.createTrip(
-            for: event,
-            idToken: idToken
-        )
+        do {
+            event.holidayExtrasTripID = try await HolidayExtrasAccountService.shared.createTrip(
+                for: event,
+                idToken: idToken
+            )
+        } catch {
+            CountdownAnalytics.trackError(
+                code: "trip-create-failed",
+                component: "holiday-extras",
+                supplier: "traveller-api"
+            )
+            throw error
+        }
+        event.holidayExtrasAccountEmail = email
+        event.holidayExtrasLinkedAt = .now
         try store.save(event, newImageData: photoData)
         savedHolidayExtrasAccountEmail = email
+        finishCreation(with: event)
+    }
+
+    private func finishCreation(with event: CountdownEvent) {
+        CountdownAnalytics.trackAutomatic(
+            "wizard_completed",
+            value: event.category.rawValue
+        )
+        CountdownAnalytics.trackAutomatic(
+            "celebration_started",
+            value: "creation:\(event.category.rawValue)"
+        )
         dismiss()
+
+        Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(420))
+            celebrationController.play(colors: event.theme.colors)
+        }
     }
 
     @MainActor
@@ -687,8 +975,17 @@ struct NewCountdownWizard: View {
         if notificationSettings.isEnabled {
             let granted = await LocalNotificationService.shared.requestAuthorization()
             if !granted {
+                CountdownAnalytics.trackAutomatic(
+                    "reminder_permission_denied",
+                    value: selectedCategory.rawValue
+                )
                 notificationSettings = .off
                 errorMessage = "Notifications are disabled. You can enable them in Settings and choose a reminder schedule when editing the countdown."
+            } else {
+                CountdownAnalytics.trackAutomatic(
+                    "reminder_permission_granted",
+                    value: selectedCategory.rawValue
+                )
             }
         }
         if selectedCategory == .holiday, finishHolidaySummaryEdit() {
@@ -724,6 +1021,33 @@ private enum WizardStep: Hashable {
     case holidaySummary(HolidaySummaryState)
     case occasionSummary(CountdownEvent, Data?)
     case holidayExtrasAccount
+
+    var analyticsStage: CountdownAnalytics.CreationStage {
+        switch self {
+        case .essentials, .details:
+            .essentials
+        case .airport:
+            .departureAirport
+        case .tripDepartureDate:
+            .departureDate
+        case .tripReturnDate:
+            .returnDate
+        case .flight:
+            .outboundFlight
+        case .returnFlight:
+            .returnFlight
+        case .destination:
+            .destination
+        case .style:
+            .style
+        case .notifications:
+            .reminders
+        case .holidaySummary, .occasionSummary:
+            .summary
+        case .holidayExtrasAccount:
+            .holidayExtras
+        }
+    }
 }
 
 @Observable
@@ -924,6 +1248,7 @@ private struct OccasionStep: View {
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "countdown-type")
     }
 }
 
@@ -998,6 +1323,18 @@ private struct DepartureAirportStep: View {
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "departure-airport")
+        .onChange(of: searchText) { oldValue, newValue in
+            if oldValue.isEmpty, !newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "airport_search_started"
+                )
+            } else if !oldValue.isEmpty, newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "airport_search_cleared"
+                )
+            }
+        }
         .wizardFooter {
             Button(action: onSkip) {
                 Text("I’m not flying")
@@ -1049,6 +1386,7 @@ private struct TripDepartureDateStep: View {
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "departure-date")
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: isPicked)
         .onAppear {
             selectedDate = initialSelection
@@ -1144,6 +1482,7 @@ private struct TripReturnDateStep: View {
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "return-date")
         .animation(.spring(response: 0.35, dampingFraction: 0.8), value: isPicked)
         .onAppear {
             selectedDate = returnDate
@@ -1301,6 +1640,29 @@ private struct CountdownDetailsStep: View {
             .wizardScreenContent()
         }
         .scrollDismissesKeyboard(.interactively)
+        .trackCountdownScroll(screen: "countdown-details")
+        .onChange(of: title) { oldValue, newValue in
+            if oldValue.isEmpty, !newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "countdown_name_entry_started"
+                )
+            } else if !oldValue.isEmpty, newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "countdown_name_cleared"
+                )
+            }
+        }
+        .onChange(of: note) { oldValue, newValue in
+            if oldValue.isEmpty, !newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "countdown_note_entry_started"
+                )
+            } else if !oldValue.isEmpty, newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "countdown_note_cleared"
+                )
+            }
+        }
         .wizardFooter {
             Button(action: onContinue) {
                 Text("Continue")
@@ -1445,7 +1807,37 @@ private struct OccasionEssentialsStep: View {
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "countdown-essentials")
         .scrollDismissesKeyboard(.interactively)
+        .onChange(of: title) { oldValue, newValue in
+            if oldValue.isEmpty, !newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "countdown_name_entry_started"
+                )
+            } else if !oldValue.isEmpty, newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "countdown_name_cleared"
+                )
+            }
+        }
+        .onChange(of: targetDate) { _, _ in
+            CountdownAnalytics.trackCapture(
+                "countdown_date_changed",
+                value: category.rawValue
+            )
+        }
+        .onChange(of: includesTime) { _, value in
+            CountdownAnalytics.trackCapture(
+                "countdown_specific_time_changed",
+                value: String(value)
+            )
+        }
+        .onChange(of: repeatsYearly) { _, value in
+            CountdownAnalytics.trackCapture(
+                "countdown_recurrence_changed",
+                value: String(value)
+            )
+        }
         .wizardFooter {
             Button { onCreate(essentials) } label: {
                 Text("Continue")
@@ -1606,6 +1998,10 @@ private struct FlightLookupStep: View {
                         }
 
                         Button {
+                            CountdownAnalytics.trackClick(
+                                "flight_lookup_retried",
+                                value: leg.recentDirection
+                            )
                             Task { await loadFlights() }
                         } label: {
                             Text("Try again")
@@ -1670,6 +2066,20 @@ private struct FlightLookupStep: View {
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "flight-lookup")
+        .onChange(of: searchText) { oldValue, newValue in
+            if oldValue.isEmpty, !newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "flight_filter_started",
+                    value: leg.recentDirection
+                )
+            } else if !oldValue.isEmpty, newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "flight_filter_cleared",
+                    value: leg.recentDirection
+                )
+            }
+        }
         .wizardFooter {
             Button(action: onSkip) {
                 Text(leg.skipTitle)
@@ -1679,20 +2089,17 @@ private struct FlightLookupStep: View {
             .buttonStyle(.glass)
             .controlSize(.large)
         }
-        .task(id: prefetchedFlights?.count) {
+        .task(id: flightSearchID) {
             if let prefetchedFlights {
                 flights = prefetchedFlights
                 isLoading = false
                 errorMessage = nil
-            } else if isLoading {
-                try? await Task.sleep(for: .milliseconds(180))
-                guard !Task.isCancelled else { return }
-                if let prefetchedFlights {
-                    flights = prefetchedFlights
-                    isLoading = false
-                } else {
-                    await loadFlights()
-                }
+                CountdownAnalytics.trackAutomatic(
+                    "flight_lookup_completed",
+                    value: "\(leg.recentDirection):\(prefetchedFlights.count)"
+                )
+            } else {
+                await loadFlights()
             }
         }
         .task(id: selectedFlight?.id) {
@@ -1720,6 +2127,15 @@ private struct FlightLookupStep: View {
         }
     }
 
+    private var flightSearchID: String {
+        [
+            leg.recentDirection,
+            originCode.uppercased(),
+            destinationCode?.uppercased() ?? "",
+            PublicTravelDateFormatter.string(from: date)
+        ].joined(separator: "|")
+    }
+
     private func ordinalDate(_ date: Date) -> String {
         let day = Calendar.current.component(.day, from: date)
         let suffix: String
@@ -1734,6 +2150,10 @@ private struct FlightLookupStep: View {
 
     private func pick(_ flight: PublicFlight) {
         guard !isPicked else { return }
+        CountdownAnalytics.trackClick(
+            "flight_result_tapped",
+            value: "\(leg.recentDirection):\(flight.displayNumber)"
+        )
         selectedFlight = flight
         isPicked = true
     }
@@ -1799,7 +2219,16 @@ private struct FlightLookupStep: View {
                 departureDate: date
             )
             prefetchedFlights = flights
+            CountdownAnalytics.trackAutomatic(
+                "flight_lookup_completed",
+                value: "\(leg.recentDirection):\(flights.count)"
+            )
         } catch {
+            CountdownAnalytics.trackError(
+                code: "flight-search-failed",
+                component: "flight-lookup",
+                supplier: "travel-api"
+            )
             errorMessage = "Check your connection, or skip this step."
         }
         isLoading = false
@@ -2012,7 +2441,13 @@ private struct DestinationLookupStep: View {
 
                 LazyVStack(spacing: 10) {
                     if destination.isEmpty, !arrivalCity.isEmpty {
-                        Button { destination = arrivalCity } label: {
+                        Button {
+                            CountdownAnalytics.trackClick(
+                                "destination_suggestion_selected",
+                                value: "arrival-city"
+                            )
+                            destination = arrivalCity
+                        } label: {
                             destinationRow(
                                 title: arrivalCity,
                                 subtitle: "Use the arrival city",
@@ -2023,7 +2458,13 @@ private struct DestinationLookupStep: View {
                     }
 
                     ForEach(Array(results.enumerated()), id: \.offset) { _, result in
-                        Button { destination = result.displayName } label: {
+                        Button {
+                            CountdownAnalytics.trackClick(
+                                "destination_suggestion_selected",
+                                value: "search-result"
+                            )
+                            destination = result.displayName
+                        } label: {
                             HStack(spacing: 14) {
                                 Image(systemName: "mappin.and.ellipse")
                                     .foregroundStyle(.orange)
@@ -2055,6 +2496,18 @@ private struct DestinationLookupStep: View {
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "destination")
+        .onChange(of: destination) { oldValue, newValue in
+            if oldValue.isEmpty, !newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "destination_entry_started"
+                )
+            } else if !oldValue.isEmpty, newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "destination_entry_cleared"
+                )
+            }
+        }
         .task(id: destination) { await loadDestinations() }
         .wizardFooter {
             Button(action: onContinue) {
@@ -2078,6 +2531,10 @@ private struct DestinationLookupStep: View {
         try? await Task.sleep(for: .milliseconds(350))
         guard !Task.isCancelled else { return }
         results = await PublicTravelAPI.shared.searchDestinations(airport: airport, query: query)
+        CountdownAnalytics.trackAutomatic(
+            "destination_lookup_completed",
+            value: String(results.count)
+        )
         isLoading = false
     }
 
@@ -2116,7 +2573,9 @@ private struct CountdownStyleStep: View {
     @Binding var theme: EventTheme
     @Binding var selectedPhoto: PhotosPickerItem?
     let photoData: Data?
+    let countdownImageCrop: EventImageCrop
     @Binding var isFeatured: Bool
+    let onAdjustPhoto: () -> Void
     let onContinue: () -> Void
 
     var body: some View {
@@ -2134,7 +2593,13 @@ private struct CountdownStyleStep: View {
                     spacing: 14
                 ) {
                     ForEach(EventTheme.allCases, id: \.self) { option in
-                        Button { theme = option } label: {
+                        Button {
+                            CountdownAnalytics.trackCapture(
+                                "countdown_theme_selected",
+                                value: option.rawValue
+                            )
+                            theme = option
+                        } label: {
                             VStack(spacing: 8) {
                                 ZStack {
                                     Circle()
@@ -2163,9 +2628,10 @@ private struct CountdownStyleStep: View {
                 PhotosPicker(selection: $selectedPhoto, matching: .images) {
                     ZStack {
                         if let photoData, let image = UIImage(data: photoData) {
-                            Image(uiImage: image)
-                                .resizable()
-                                .scaledToFill()
+                            CroppedEventImage(
+                                image: image,
+                                crop: countdownImageCrop
+                            )
                         } else {
                             LinearGradient(colors: selectedTheme.colors, startPoint: .topLeading, endPoint: .bottomTrailing)
                         }
@@ -2181,16 +2647,39 @@ private struct CountdownStyleStep: View {
                     .clipShape(.rect(cornerRadius: 26))
                 }
                 .buttonStyle(.plain)
+                .simultaneousGesture(TapGesture().onEnded {
+                    CountdownAnalytics.trackClick(
+                        "wizard_photo_picker_opened",
+                        value: photoData == nil ? "add" : "replace"
+                    )
+                })
+
+                if photoData != nil {
+                    Button(action: onAdjustPhoto) {
+                        Label("Reposition photo", systemImage: "crop")
+                            .font(.countdown(.body, weight: .semibold))
+                            .fullWidthTapTarget()
+                    }
+                    .buttonStyle(.glass)
+                    .accessibilityIdentifier("wizard-reposition-photo")
+                }
 
                 Toggle("Make this my main countdown", isOn: $isFeatured)
                     .font(.countdown(.body, weight: .medium))
                     .padding(17)
                     .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                    .onChange(of: isFeatured) { _, value in
+                        CountdownAnalytics.trackCapture(
+                            "main_countdown_changed",
+                            value: String(value)
+                        )
+                    }
 
             }
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "countdown-style")
         .wizardFooter {
             Button(action: onContinue) {
                 Text("Continue")
@@ -2219,6 +2708,10 @@ private struct CountdownNotificationStep: View {
                 VStack(spacing: 0) {
                     ForEach(NotificationCadence.allCases, id: \.self) { cadence in
                         Button {
+                            CountdownAnalytics.trackCapture(
+                                "reminder_schedule_selected",
+                                value: cadence.rawValue
+                            )
                             settings.cadence = cadence
                         } label: {
                             HStack(spacing: 14) {
@@ -2262,6 +2755,12 @@ private struct CountdownNotificationStep: View {
                     }
                     .padding(18)
                     .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                    .onChange(of: settings.customIntervalDays) { _, value in
+                        CountdownAnalytics.trackCapture(
+                            "reminder_custom_interval_changed",
+                            value: String(value)
+                        )
+                    }
                 }
 
                 if settings.isEnabled {
@@ -2269,6 +2768,16 @@ private struct CountdownNotificationStep: View {
                         .font(.countdown(.body, weight: .medium))
                         .padding(18)
                         .glassEffect(.regular, in: .rect(cornerRadius: 20))
+                        .onChange(of: settings.hour) { _, _ in
+                            CountdownAnalytics.trackCapture(
+                                "reminder_time_changed"
+                            )
+                        }
+                        .onChange(of: settings.minute) { _, _ in
+                            CountdownAnalytics.trackCapture(
+                                "reminder_time_changed"
+                            )
+                        }
                 }
 
                 Label(
@@ -2282,6 +2791,7 @@ private struct CountdownNotificationStep: View {
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "reminders")
         .wizardFooter {
             Button(action: onContinue) {
                 Text("Continue")
@@ -2459,6 +2969,7 @@ private struct HolidayTripSummaryStep: View {
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "holiday-summary")
         .wizardFooter {
             Button(action: onContinue) {
                 HStack(spacing: 10) {
@@ -2632,6 +3143,7 @@ private struct CountdownSummaryStep: View {
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "countdown-summary")
         .wizardFooter {
             Button(action: onSave) {
                 Label(
@@ -2647,20 +3159,74 @@ private struct CountdownSummaryStep: View {
     }
 }
 
-private enum HolidayExtrasAccountOutcome: Equatable {
+enum HolidayExtrasAccountOutcome: Equatable {
     case completed
     case verificationRequired(phoneEnding: String?)
     case passwordRequired
 }
 
-private enum HolidayExtrasAccountMode: Equatable {
+enum HolidayExtrasAccountPurpose: Equatable {
+    case createCountdown
+    case linkTrip
+    case openTrip
+
+    var analyticsValue: String {
+        switch self {
+        case .createCountdown:
+            "create-countdown"
+        case .linkTrip:
+            "link-trip"
+        case .openTrip:
+            "open-trip"
+        }
+    }
+
+    var emailTitle: String {
+        switch self {
+        case .createCountdown: "Save with Holiday Extras"
+        case .linkTrip: "Add to Holiday Extras"
+        case .openTrip: "Connect to Holiday Extras"
+        }
+    }
+
+    var emailSubtitle: String {
+        switch self {
+        case .createCountdown:
+            "We’ll create or connect your free account and add this trip."
+        case .linkTrip:
+            "We’ll create or connect your free account and save this trip."
+        case .openTrip:
+            "Connect the account that owns this trip, then we’ll open it in the Holiday Extras app."
+        }
+    }
+
+    func buttonTitle(for mode: HolidayExtrasAccountMode) -> String {
+        switch mode {
+        case .email: "Continue"
+        case .verification: "Verify code"
+        case .password: "Sign in"
+        }
+    }
+
+    func workingTitle(for mode: HolidayExtrasAccountMode) -> String {
+        switch mode {
+        case .email: "Checking account…"
+        case .verification: "Verifying…"
+        case .password: "Signing in…"
+        }
+    }
+}
+
+enum HolidayExtrasAccountMode: Equatable {
     case email
     case verification(phoneEnding: String?)
     case password
 }
 
-private struct HolidayExtrasAccountStep: View {
+struct HolidayExtrasAccountStep: View {
     @Binding var email: String
+    var purpose = HolidayExtrasAccountPurpose.createCountdown
+    let onSkip: (@MainActor () -> Void)?
     let onBegin: @MainActor (String) async throws -> HolidayExtrasAccountOutcome
     let onRequestCode: @MainActor (String) async throws -> HolidayExtrasAccountOutcome
     let onVerifyCode: @MainActor (String, String) async throws -> Void
@@ -2668,7 +3234,6 @@ private struct HolidayExtrasAccountStep: View {
 
     private enum FocusedField: Hashable {
         case email
-        case code
         case password
     }
 
@@ -2678,6 +3243,16 @@ private struct HolidayExtrasAccountStep: View {
     @State private var password = ""
     @State private var isWorking = false
     @State private var errorMessage: String?
+    @State private var hasEmailError = false
+    @State private var hasOTPError = false
+    @State private var emailShakeOffset: CGFloat = 0
+    @State private var otpShakeOffset: CGFloat = 0
+    @State private var resendSecondsRemaining = 0
+    @State private var resendConfirmation = false
+    @State private var resendTask: Task<Void, Never>?
+    @State private var otpFieldID = UUID()
+    @State private var showsTripInfo = false
+    @State private var tripInfoDragOffset: CGFloat = 0
 
     private var normalizedEmail: String {
         HolidayExtrasAccountService.normalized(email)
@@ -2689,8 +3264,8 @@ private struct HolidayExtrasAccountStep: View {
 
     private var title: String {
         switch mode {
-        case .email: "Save with Holiday Extras"
-        case .verification: "Check your email"
+        case .email: purpose.emailTitle
+        case .verification: "Check your inbox"
         case .password: "Sign in to Holiday Extras"
         }
     }
@@ -2698,12 +3273,12 @@ private struct HolidayExtrasAccountStep: View {
     private var subtitle: String {
         switch mode {
         case .email:
-            "We’ll create or connect your free account and add this trip."
+            purpose.emailSubtitle
         case .verification(let phoneEnding):
             if let phoneEnding, !phoneEnding.isEmpty {
-                "Enter the 6-digit code sent by email and to your phone ending \(phoneEnding)."
+                "We sent a 6-digit code to \(normalizedEmail) and the phone ending ••••\(phoneEnding)."
             } else {
-                "Enter the 6-digit code sent to your email and phone."
+                "We sent a 6-digit code to \(normalizedEmail) and your phone."
             }
         case .password:
             "Use the password for \(normalizedEmail)."
@@ -2712,189 +3287,523 @@ private struct HolidayExtrasAccountStep: View {
 
     private var canSubmit: Bool {
         switch mode {
-        case .email: isValidEmail
+        case .email: !normalizedEmail.isEmpty
         case .verification: code.count == 6
         case .password: !password.isEmpty
         }
     }
 
     private var buttonTitle: String {
-        switch mode {
-        case .email: "Create holiday countdown"
-        case .verification: "Verify & create countdown"
-        case .password: "Sign in & create countdown"
-        }
+        purpose.buttonTitle(for: mode)
     }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 24) {
-                WizardHeader(
-                    eyebrow: mode == .email ? "One last step" : "Account found",
-                    title: title,
-                    subtitle: subtitle
-                )
+                HStack(alignment: .top, spacing: 12) {
+                    WizardHeader(
+                        eyebrow: eyebrow,
+                        title: title,
+                        subtitle: subtitle
+                    )
+
+                    if case .email = mode {
+                        Button {
+                            CountdownAnalytics.trackClick(
+                                "holiday_extras_info_opened",
+                                value: purpose.analyticsValue
+                            )
+                            focusedField = nil
+                            tripInfoDragOffset = 0
+                            withAnimation(.snappy(duration: 0.32)) {
+                                showsTripInfo = true
+                            }
+                        } label: {
+                            Image(systemName: "info")
+                                .font(.system(size: 16, weight: .bold))
+                                .frame(width: 44, height: 44)
+                                .contentShape(Circle())
+                                .glassEffect(
+                                    .regular.interactive(),
+                                    in: .circle
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(
+                            "Why add this trip to Holiday Extras?"
+                        )
+                        .accessibilityIdentifier(
+                            "holiday-extras-trip-info"
+                        )
+                    }
+                }
 
                 credentialsCard
-
-                if let errorMessage {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle.fill")
-                        .font(.countdown(.subheadline, weight: .medium))
-                        .foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityIdentifier("holiday-extras-account-error")
-                }
             }
             .wizardScreenContent()
         }
         .scrollIndicators(.hidden)
+        .trackCountdownScroll(screen: "holiday-extras-account")
         .scrollDismissesKeyboard(.interactively)
         .onAppear {
+            CountdownAnalytics.trackPage(.holidayExtras)
             if email.isEmpty {
                 focusedField = .email
             }
         }
+        .onDisappear {
+            resendTask?.cancel()
+        }
         .wizardFooter {
-            Button(action: submit) {
-                Group {
-                    if isWorking {
-                        HStack(spacing: 10) {
-                            ProgressView()
-                            Text("Saving trip…")
+            VStack(spacing: 4) {
+                Button(action: submit) {
+                    Group {
+                        if isWorking {
+                            HStack(spacing: 10) {
+                                ProgressView()
+                                Text(purpose.workingTitle(for: mode))
+                            }
+                        } else {
+                            Label(buttonTitle, systemImage: buttonIcon)
                         }
-                    } else {
-                        Label(buttonTitle, systemImage: "sparkles")
                     }
+                    .font(.countdown(.body, weight: .semibold))
+                    .fullWidthTapTarget()
                 }
-                .font(.countdown(.body, weight: .semibold))
-                .fullWidthTapTarget()
+                .buttonStyle(.glassProminent)
+                .controlSize(.large)
+                .disabled(!canSubmit || isWorking)
+                .accessibilityIdentifier(
+                    purpose == .createCountdown
+                        ? "create-holiday-countdown"
+                        : "holiday-extras-account-submit"
+                )
+
+                if case .email = mode, let onSkip {
+                    Button {
+                        CountdownAnalytics.trackClick(
+                            "holiday_extras_skipped",
+                            value: purpose.analyticsValue
+                        )
+                        onSkip()
+                    } label: {
+                        Text("Skip for now")
+                            .font(.countdown(.body, weight: .semibold))
+                            .fullWidthTapTarget(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.secondary)
+                    .disabled(isWorking)
+                    .accessibilityHint(
+                        "Creates this countdown without connecting Holiday Extras"
+                    )
+                    .accessibilityIdentifier(
+                        "skip-holiday-extras-account"
+                    )
+                }
             }
-            .buttonStyle(.glassProminent)
-            .controlSize(.large)
-            .disabled(!canSubmit || isWorking)
-            .accessibilityIdentifier("create-holiday-countdown")
+        }
+        .overlay {
+            if showsTripInfo {
+                GeometryReader { geometry in
+                    let sheetHeight = min(
+                        560,
+                        geometry.size.height * 0.78
+                    )
+
+                    ZStack(alignment: .bottom) {
+                        Color.black
+                            .opacity(
+                                0.3 * (
+                                    1 - min(
+                                        tripInfoDragOffset / sheetHeight,
+                                        0.7
+                                    )
+                                )
+                            )
+                            .contentShape(Rectangle())
+                            .onTapGesture {
+                                CountdownAnalytics.trackClick(
+                                    "holiday_extras_info_dismissed",
+                                    value: "backdrop"
+                                )
+                                dismissTripInfo()
+                            }
+                            .accessibilityLabel("Close trip information")
+                            .accessibilityIdentifier(
+                                "holiday-extras-trip-info-backdrop"
+                            )
+
+                        HolidayExtrasTripInfoSheet(
+                            purpose: purpose,
+                            bottomInset: geometry.safeAreaInsets.bottom,
+                            onDismiss: { source in
+                                CountdownAnalytics.trackClick(
+                                    "holiday_extras_info_dismissed",
+                                    value: source
+                                )
+                                dismissTripInfo()
+                            }
+                        )
+                        .frame(height: sheetHeight)
+                        .frame(maxWidth: .infinity)
+                        .background(
+                            .regularMaterial,
+                            in: HolidayExtrasBottomSheetShape()
+                        )
+                        .glassEffect(
+                            .regular,
+                            in: HolidayExtrasBottomSheetShape()
+                        )
+                        .overlay {
+                            HolidayExtrasBottomSheetShape()
+                                .strokeBorder(
+                                    .white.opacity(0.22),
+                                    lineWidth: 0.8
+                                )
+                        }
+                        .contentShape(Rectangle())
+                        .offset(y: tripInfoDragOffset)
+                        .gesture(
+                            DragGesture(minimumDistance: 4)
+                                .onChanged { value in
+                                    tripInfoDragOffset = max(
+                                        0,
+                                        value.translation.height
+                                    )
+                                }
+                                .onEnded { value in
+                                    if value.translation.height > 72
+                                        || value.predictedEndTranslation.height > 130 {
+                                        CountdownAnalytics.trackClick(
+                                            "holiday_extras_info_dismissed",
+                                            value: "drag"
+                                        )
+                                        dismissTripInfo()
+                                    } else {
+                                        withAnimation(
+                                            .spring(
+                                                response: 0.32,
+                                                dampingFraction: 0.82
+                                            )
+                                        ) {
+                                            tripInfoDragOffset = 0
+                                        }
+                                    }
+                                }
+                        )
+                        .transition(
+                            .move(edge: .bottom)
+                                .combined(with: .opacity)
+                        )
+                        .accessibilityElement(children: .contain)
+                        .accessibilityAddTraits(.isModal)
+                        .accessibilityAction(.escape) {
+                            CountdownAnalytics.trackClick(
+                                "holiday_extras_info_dismissed",
+                                value: "accessibility"
+                            )
+                            dismissTripInfo()
+                        }
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 10)
+                    }
+                    .ignoresSafeArea()
+                }
+                .transition(.opacity)
+                .zIndex(100)
+            }
+        }
+    }
+
+    private var eyebrow: String {
+        switch mode {
+        case .email: "One last step"
+        case .verification: "Secure sign in"
+        case .password: "Account found"
+        }
+    }
+
+    private var buttonIcon: String {
+        switch mode {
+        case .email: "arrow.right"
+        case .verification: "checkmark"
+        case .password: "arrow.right"
         }
     }
 
     @ViewBuilder
     private var credentialsCard: some View {
+        switch mode {
+        case .email:
+            emailEntry
+        case .verification:
+            verificationEntry
+        case .password:
+            passwordEntry
+        }
+    }
+
+    private var emailEntry: some View {
         VStack(alignment: .leading, spacing: 12) {
-            switch mode {
-            case .email:
-                fieldLabel("EMAIL ADDRESS")
-                TextField("you@example.com", text: $email)
-                    .font(.countdown(.body, weight: .medium))
-                    .textContentType(.emailAddress)
-                    .keyboardType(.emailAddress)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .submitLabel(.done)
-                    .focused($focusedField, equals: .email)
-                    .onSubmit(submit)
-                    .accessibilityIdentifier("holiday-extras-email")
+            TextField(
+                "",
+                text: $email,
+                prompt: Text("Email address").foregroundStyle(.secondary)
+            )
+            .font(.countdown(.body, weight: .medium))
+            .textContentType(.emailAddress)
+            .keyboardType(.emailAddress)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .submitLabel(.continue)
+            .padding(.horizontal, 20)
+            .frame(minHeight: 56)
+            .glassEffect(.regular, in: .capsule)
+            .overlay {
+                Capsule()
+                    .strokeBorder(
+                        hasEmailError ? Color.red.opacity(0.82) : .clear,
+                        lineWidth: 1.6
+                    )
+            }
+            .offset(x: emailShakeOffset)
+            .focused($focusedField, equals: .email)
+            .onSubmit(submit)
+            .onChange(of: email) { _, _ in
+                if hasEmailError {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        hasEmailError = false
+                    }
+                }
+                errorMessage = nil
+            }
+            .accessibilityIdentifier("holiday-extras-email")
 
-                Divider()
+            if hasEmailError {
+                Text("Enter a valid email address.")
+                    .font(.countdown(.caption, weight: .medium))
+                    .foregroundStyle(.red)
+                    .padding(.horizontal, 4)
+                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .accessibilityIdentifier("holiday-extras-email-error")
+            }
 
-                Label("Account only · no marketing emails", systemImage: "lock.shield")
-                    .font(.countdown(.footnote, weight: .semibold))
-                    .foregroundStyle(.secondary)
+            Label(
+                "Used for your Holiday Extras account only · no marketing emails",
+                systemImage: "lock.shield"
+            )
+            .font(.countdown(.footnote, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 4)
 
-            case .verification:
-                accountEmail
-                Divider()
-                fieldLabel("6-DIGIT CODE")
-                TextField("123456", text: $code)
-                    .font(.countdown(.title2, weight: .bold))
-                    .keyboardType(.numberPad)
-                    .textContentType(.oneTimeCode)
-                    .focused($focusedField, equals: .code)
-                    .onChange(of: code) { _, value in
-                        code = String(value.filter(\.isNumber).prefix(6))
+            accountError
+        }
+        .animation(.easeInOut(duration: 0.2), value: hasEmailError)
+    }
+
+    private var verificationEntry: some View {
+        VStack(spacing: 18) {
+            CountdownOTPInputField(
+                text: $code,
+                showsError: hasOTPError,
+                isEnabled: !isWorking,
+                onSubmit: submitCode
+            )
+            .id(otpFieldID)
+            .offset(x: otpShakeOffset)
+            .onChange(of: code) { _, _ in
+                if hasOTPError {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        hasOTPError = false
                         errorMessage = nil
                     }
-                    .accessibilityIdentifier("holiday-extras-code")
-                Divider()
-                accountActions
-
-                Button {
-                    Task { await resendCode() }
-                } label: {
-                    Text("Send a new code")
-                        .fullWidthTapTarget(minHeight: 44)
                 }
-                .buttonStyle(.plain)
-                .font(.countdown(.footnote, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .disabled(isWorking)
-                .accessibilityIdentifier("holiday-extras-resend-code")
-
-            case .password:
-                accountEmail
-                Divider()
-                fieldLabel("PASSWORD")
-                SecureField("Password", text: $password)
-                    .font(.countdown(.body, weight: .medium))
-                    .textContentType(.password)
-                    .submitLabel(.done)
-                    .focused($focusedField, equals: .password)
-                    .onSubmit(submit)
-                    .accessibilityIdentifier("holiday-extras-password")
-                Divider()
-                accountActions
             }
-        }
-        .padding(18)
-        .glassEffect(.regular, in: .rect(cornerRadius: 22))
-    }
 
-    private var accountEmail: some View {
-        Label(normalizedEmail, systemImage: "person.crop.circle")
-            .font(.countdown(.subheadline, weight: .semibold))
-            .lineLimit(1)
-            .minimumScaleFactor(0.8)
-    }
+            accountError
 
-    private var accountActions: some View {
-        HStack(spacing: 8) {
-            Button("Change email") {
-                mode = .email
-                code = ""
-                password = ""
-                errorMessage = nil
-                focusedField = .email
-            }
-            .fullWidthTapTarget(minHeight: 44)
+            HStack(spacing: 8) {
+                Button("Change email") {
+                    CountdownAnalytics.trackClick(
+                        "holiday_extras_auth_method_changed",
+                        value: "email"
+                    )
+                    showEmailEntry()
+                }
+                    .fullWidthTapTarget(minHeight: 44)
 
-            Divider().frame(height: 20)
+                Divider().frame(height: 20)
 
-            Button(mode == .password ? "Send a code" : "Use password") {
-                errorMessage = nil
-                if mode == .password {
-                    Task { await resendCode() }
-                } else {
+                Button("Use password") {
+                    CountdownAnalytics.trackClick(
+                        "holiday_extras_auth_method_changed",
+                        value: "password"
+                    )
+                    errorMessage = nil
+                    hasOTPError = false
                     mode = .password
                     focusedField = .password
                 }
+                .fullWidthTapTarget(minHeight: 44)
             }
-            .fullWidthTapTarget(minHeight: 44)
+            .buttonStyle(.plain)
+            .font(.countdown(.footnote, weight: .semibold))
+            .foregroundStyle(.secondary)
+
+            Button {
+                Task { await resendCode() }
+            } label: {
+                Label(
+                    resendButtonTitle,
+                    systemImage: resendConfirmation
+                        ? "checkmark.circle.fill"
+                        : "arrow.clockwise"
+                )
+                .fullWidthTapTarget(minHeight: 44)
+            }
+            .buttonStyle(.plain)
+            .font(.countdown(.footnote, weight: .semibold))
+            .foregroundStyle(resendConfirmation ? .green : .secondary)
+            .disabled(
+                isWorking
+                    || resendSecondsRemaining > 0
+                    || resendConfirmation
+            )
+            .accessibilityIdentifier("holiday-extras-resend-code")
         }
-        .buttonStyle(.plain)
-        .font(.countdown(.footnote, weight: .semibold))
-        .foregroundStyle(.secondary)
     }
 
-    private func fieldLabel(_ value: String) -> some View {
-        Text(value)
-            .font(.countdown(.caption, weight: .bold))
-            .tracking(1.1)
+    private var passwordEntry: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            accountEmailPill
+
+            SecureField("Password", text: $password)
+                .font(.countdown(.body, weight: .medium))
+                .textContentType(.password)
+                .submitLabel(.done)
+                .padding(.horizontal, 20)
+                .frame(minHeight: 56)
+                .glassEffect(.regular, in: .capsule)
+                .focused($focusedField, equals: .password)
+                .onSubmit(submit)
+                .onChange(of: password) { _, _ in
+                    errorMessage = nil
+                }
+                .accessibilityIdentifier("holiday-extras-password")
+
+            accountError
+
+            HStack(spacing: 8) {
+                Button("Change email") {
+                    CountdownAnalytics.trackClick(
+                        "holiday_extras_auth_method_changed",
+                        value: "email"
+                    )
+                    showEmailEntry()
+                }
+                    .fullWidthTapTarget(minHeight: 44)
+
+                Divider().frame(height: 20)
+
+                Button("Try a code instead") {
+                    CountdownAnalytics.trackClick(
+                        "holiday_extras_auth_method_changed",
+                        value: "otp"
+                    )
+                    Task { await resendCode() }
+                }
+                .fullWidthTapTarget(minHeight: 44)
+                .disabled(isWorking)
+            }
+            .buttonStyle(.plain)
+            .font(.countdown(.footnote, weight: .semibold))
             .foregroundStyle(.secondary)
+        }
+    }
+
+    private var accountEmailPill: some View {
+        Label(normalizedEmail, systemImage: "envelope.fill")
+            .font(.countdown(.subheadline, weight: .semibold))
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
+            .padding(.horizontal, 18)
+            .frame(maxWidth: .infinity, minHeight: 50)
+            .glassEffect(.regular, in: .capsule)
+            .accessibilityLabel("Code sent to \(normalizedEmail)")
+    }
+
+    @ViewBuilder
+    private var accountError: some View {
+        if let errorMessage {
+            Label(errorMessage, systemImage: "exclamationmark.circle.fill")
+                .font(.countdown(.caption, weight: .medium))
+                .foregroundStyle(.red)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 4)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+                .accessibilityIdentifier("holiday-extras-account-error")
+        }
+    }
+
+    private var resendButtonTitle: String {
+        if resendConfirmation {
+            return "New code sent"
+        }
+        if resendSecondsRemaining > 0 {
+            return "Send a new code in \(resendSecondsRemaining)s"
+        }
+        return "Send a new code"
     }
 
     private func submit() {
-        guard canSubmit, !isWorking else { return }
+        submit(verificationCode: code)
+    }
+
+    private func submitCode(_ completedCode: String) {
+        code = completedCode
+        submit(verificationCode: completedCode)
+    }
+
+    private func submit(verificationCode: String) {
+        guard !isWorking else { return }
+
+        if case .email = mode {
+            guard !normalizedEmail.isEmpty else {
+                focusedField = .email
+                return
+            }
+            guard isValidEmail else {
+                CountdownAnalytics.trackCapture(
+                    "holiday_extras_validation_failed",
+                    value: "email"
+                )
+                hasEmailError = true
+                playErrorFeedback()
+                shake { emailShakeOffset = $0 }
+                return
+            }
+            email = normalizedEmail
+            CountdownAnalytics.trackHolidayExtrasEmail(normalizedEmail)
+        } else if case .verification = mode {
+            guard verificationCode.count == 6 else {
+                CountdownAnalytics.trackCapture(
+                    "holiday_extras_validation_failed",
+                    value: "otp-length"
+                )
+                return
+            }
+        } else if password.isEmpty {
+            return
+        }
+
         focusedField = nil
         errorMessage = nil
         isWorking = true
+        CountdownAnalytics.trackClick(
+            "holiday_extras_continue",
+            value: analyticsMode
+        )
 
         Task { @MainActor in
             do {
@@ -2902,13 +3811,41 @@ private struct HolidayExtrasAccountStep: View {
                 case .email:
                     apply(try await onBegin(normalizedEmail))
                 case .verification:
-                    try await onVerifyCode(normalizedEmail, code)
+                    try await onVerifyCode(
+                        normalizedEmail,
+                        verificationCode
+                    )
+                    trackConnectionSucceeded(method: "otp")
                 case .password:
                     try await onPassword(normalizedEmail, password)
+                    trackConnectionSucceeded(method: "password")
                 }
             } catch {
-                errorMessage = (error as? LocalizedError)?.errorDescription
-                    ?? "We couldn’t create your countdown. Please try again."
+                CountdownAnalytics.trackError(
+                    code: analyticsErrorCode,
+                    component: "holiday-extras",
+                    supplier: "traveller-api"
+                )
+                if error as? HolidayExtrasAccountError
+                    == .invalidVerificationCode {
+                    errorMessage = "That code wasn’t accepted. Use the latest 6-digit code we sent and try again."
+                } else {
+                    errorMessage = (error as? LocalizedError)?.errorDescription
+                        ?? "We couldn’t complete that request. Please try again."
+                }
+
+                if case .verification = mode {
+                    CountdownAnalytics.trackAutomatic(
+                        "holiday_extras_otp_verification_failed",
+                        value: error as? HolidayExtrasAccountError
+                            == .invalidVerificationCode
+                            ? "invalid-code"
+                            : "request-failed"
+                    )
+                    hasOTPError = true
+                    playErrorFeedback()
+                    shake { otpShakeOffset = $0 }
+                }
             }
             isWorking = false
         }
@@ -2917,14 +3854,32 @@ private struct HolidayExtrasAccountStep: View {
     @MainActor
     private func resendCode() async {
         guard !isWorking else { return }
+        CountdownAnalytics.trackClick("otp_code_resent")
         isWorking = true
         code = ""
         errorMessage = nil
+        hasOTPError = false
+        resendConfirmation = false
         do {
             apply(try await onRequestCode(normalizedEmail))
+            CountdownAnalytics.trackAutomatic(
+                "holiday_extras_otp_request_succeeded",
+                value: "resend"
+            )
+            resendConfirmation = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .seconds(2))
+                resendConfirmation = false
+            }
         } catch {
+            CountdownAnalytics.trackError(
+                code: "otp-request-failed",
+                component: "holiday-extras",
+                supplier: "traveller-api"
+            )
             errorMessage = (error as? LocalizedError)?.errorDescription
                 ?? "We couldn’t send a code. Please try again."
+            playErrorFeedback()
         }
         isWorking = false
     }
@@ -2932,16 +3887,335 @@ private struct HolidayExtrasAccountStep: View {
     private func apply(_ outcome: HolidayExtrasAccountOutcome) {
         switch outcome {
         case .completed:
+            trackConnectionSucceeded(method: analyticsMode)
             break
         case .verificationRequired(let phoneEnding):
+            CountdownAnalytics.trackAutomatic(
+                "holiday_extras_auth_route",
+                value: "otp"
+            )
+            CountdownAnalytics.trackAutomatic(
+                "holiday_extras_otp_ready",
+                value: "true"
+            )
             mode = .verification(phoneEnding: phoneEnding)
-            focusedField = .code
+            code = ""
+            hasOTPError = false
+            errorMessage = nil
+            otpFieldID = UUID()
+            startResendCooldown()
         case .passwordRequired:
+            CountdownAnalytics.trackAutomatic(
+                "holiday_extras_auth_route",
+                value: "password"
+            )
             mode = .password
             focusedField = .password
             errorMessage = HolidayExtrasAccountError.verificationUnavailable.errorDescription
         }
     }
+
+    private func showEmailEntry() {
+        resendTask?.cancel()
+        resendSecondsRemaining = 0
+        resendConfirmation = false
+        mode = .email
+        code = ""
+        password = ""
+        hasOTPError = false
+        errorMessage = nil
+        focusedField = .email
+    }
+
+    private func dismissTripInfo() {
+        withAnimation(.snappy(duration: 0.3)) {
+            showsTripInfo = false
+            tripInfoDragOffset = 0
+        }
+    }
+
+    private func trackConnectionSucceeded(method: String) {
+        if method == "otp" {
+            CountdownAnalytics.trackAutomatic(
+                "holiday_extras_otp_verification_succeeded",
+                value: "true"
+            )
+        }
+        CountdownAnalytics.trackAutomatic(
+            "holiday_extras_auth_succeeded",
+            value: method
+        )
+        CountdownAnalytics.trackAutomatic(
+            "holiday_extras_connected",
+            value: purpose.analyticsValue
+        )
+    }
+
+    private var analyticsMode: String {
+        switch mode {
+        case .email:
+            "email"
+        case .verification:
+            "otp"
+        case .password:
+            "password"
+        }
+    }
+
+    private var analyticsErrorCode: String {
+        switch mode {
+        case .email:
+            "account-check-failed"
+        case .verification:
+            "otp-verify-failed"
+        case .password:
+            "sign-in-failed"
+        }
+    }
+
+    private func startResendCooldown(seconds: Int = 30) {
+        resendTask?.cancel()
+        resendSecondsRemaining = seconds
+        resendTask = Task { @MainActor in
+            while resendSecondsRemaining > 0, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { return }
+                resendSecondsRemaining -= 1
+            }
+        }
+    }
+
+    private func shake(
+        update: @escaping @MainActor (CGFloat) -> Void
+    ) {
+        Task { @MainActor in
+            for x: CGFloat in [8, -6, 5, -3, 0] {
+                withAnimation(.easeInOut(duration: 0.07)) {
+                    update(x)
+                }
+                try? await Task.sleep(for: .milliseconds(70))
+            }
+        }
+    }
+
+    private func playErrorFeedback() {
+        let feedback = UINotificationFeedbackGenerator()
+        feedback.prepare()
+        feedback.notificationOccurred(.error)
+    }
+}
+
+private struct HolidayExtrasTripInfoSheet: View {
+    let purpose: HolidayExtrasAccountPurpose
+    let bottomInset: CGFloat
+    let onDismiss: (_ source: String) -> Void
+
+    private var isOpeningTrip: Bool {
+        purpose == .openTrip
+    }
+
+    private var title: String {
+        isOpeningTrip
+            ? "Connect your trip"
+            : "Add your trip"
+    }
+
+    private var subtitle: String {
+        isOpeningTrip
+            ? "Sign in to open the right holiday securely in the Holiday Extras app."
+            : "Your countdown stays here. We’ll also add the trip to Holiday Extras, ready for when you travel."
+    }
+
+    private var benefits: [HolidayExtrasTripBenefit] {
+        if isOpeningTrip {
+            [
+                .init(
+                    icon: "checkmark.icloud.fill",
+                    title: "Open the right trip",
+                    detail: "Connect the account that already owns this holiday."
+                ),
+                .init(
+                    icon: "square.stack.3d.up.fill",
+                    title: "Everything together",
+                    detail: "See the trip with its parking, hotel, lounge and bookings."
+                ),
+                .init(
+                    icon: "lock.shield.fill",
+                    title: "Secure hand-off",
+                    detail: "We’ll open it in Holiday Extras after you sign in."
+                )
+            ]
+        } else {
+            [
+                .init(
+                    icon: "wand.and.stars",
+                    title: "No retyping",
+                    detail: "Your dates and flight details come with you."
+                ),
+                .init(
+                    icon: "square.stack.3d.up.fill",
+                    title: "Everything together",
+                    detail: "Add parking, hotels, lounges and more to your trip with a 10% discount."
+                ),
+                .init(
+                    icon: "iphone.gen3",
+                    title: "Ready in the app",
+                    detail: "No login required — your trip magically appears in the Holiday Extras app."
+                )
+            ]
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Capsule()
+                .fill(.secondary.opacity(0.42))
+                .frame(width: 42, height: 5)
+                .padding(.bottom, 1)
+                .accessibilityLabel("Swipe down to close")
+
+            VStack(spacing: 6) {
+                Image("logo-pinata")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 72, height: 72)
+                    .accessibilityLabel("Holiday Extras")
+                    .accessibilityIdentifier(
+                        "holiday-extras-trip-info-logo"
+                    )
+
+                Text(title)
+                    .font(.countdown(.title2, weight: .bold))
+
+                Text(subtitle)
+                    .font(.countdown(.subheadline))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 42)
+
+            VStack(spacing: 8) {
+                ForEach(benefits) { benefit in
+                    HolidayExtrasTripBenefitRow(
+                        icon: benefit.icon,
+                        title: benefit.title,
+                        detail: benefit.detail
+                    )
+                }
+            }
+
+            Button {
+                onDismiss("got-it")
+            } label: {
+                Text("Got it")
+                    .font(.countdown(.body, weight: .bold))
+                    .fullWidthTapTarget(minHeight: 50)
+            }
+            .buttonStyle(.glassProminent)
+            .accessibilityIdentifier(
+                "holiday-extras-trip-info-dismiss"
+            )
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, max(bottomInset, 30))
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .overlay(alignment: .topTrailing) {
+            Button {
+                onDismiss("close")
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .bold))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
+                    .glassEffect(.regular.interactive(), in: .circle)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close")
+            .accessibilityIdentifier(
+                "holiday-extras-trip-info-close"
+            )
+            .padding(16)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("holiday-extras-trip-info-sheet")
+    }
+}
+
+private struct HolidayExtrasBottomSheetShape: InsettableShape {
+    private static let screenMatchedRadius: CGFloat = 46
+    private var insetAmount: CGFloat = 0
+
+    func path(in rect: CGRect) -> Path {
+        UnevenRoundedRectangle(
+            topLeadingRadius: max(
+                Self.screenMatchedRadius - insetAmount,
+                0
+            ),
+            bottomLeadingRadius: max(
+                Self.screenMatchedRadius - insetAmount,
+                0
+            ),
+            bottomTrailingRadius: max(
+                Self.screenMatchedRadius - insetAmount,
+                0
+            ),
+            topTrailingRadius: max(
+                Self.screenMatchedRadius - insetAmount,
+                0
+            ),
+            style: .continuous
+        )
+        .path(in: rect.insetBy(dx: insetAmount, dy: insetAmount))
+    }
+
+    func inset(by amount: CGFloat) -> some InsettableShape {
+        var shape = self
+        shape.insetAmount += amount
+        return shape
+    }
+}
+
+private struct HolidayExtrasTripBenefitRow: View {
+    let icon: String
+    let title: String
+    let detail: String
+
+    var body: some View {
+        HStack(spacing: 13) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .frame(width: 34, height: 34)
+                .foregroundStyle(.tint)
+                .background(.tint.opacity(0.12), in: .circle)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.countdown(.subheadline, weight: .bold))
+
+                Text(detail)
+                    .font(.countdown(.caption))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+    }
+}
+
+private struct HolidayExtrasTripBenefit: Identifiable {
+    let icon: String
+    let title: String
+    let detail: String
+
+    var id: String { title }
 }
 
 private struct TravelAirport: Identifiable, Hashable {

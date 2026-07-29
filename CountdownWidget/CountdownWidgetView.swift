@@ -41,9 +41,10 @@ struct WidgetBackdrop: View {
         GeometryReader { proxy in
             ZStack {
                 if let image = WidgetImageLoader.image(named: event?.imageFilename) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
+                    CroppedEventImage(
+                        image: image,
+                        crop: event?.widgetImageCrop ?? .centered
+                    )
                         .frame(width: proxy.size.width, height: proxy.size.height)
                         .clipped()
                 } else {
@@ -223,12 +224,20 @@ private struct AccessoryCircularCountdown: View {
     var body: some View {
         if let event {
             let snapshot = CountdownSnapshot(event: event, now: now)
-            HStack(spacing: 2) {
-                accessoryUnit(snapshot.components.days, label: "D")
-                accessoryUnit(snapshot.components.hours, label: "H")
-                accessoryUnit(snapshot.components.minutes, label: "M")
+            Group {
+                if let message = snapshot.message {
+                    Image(systemName: message.systemImage)
+                        .font(.system(size: 18, weight: .bold))
+                        .accessibilityLabel(message.title)
+                } else {
+                    HStack(spacing: 2) {
+                        accessoryUnit(snapshot.components.days, label: "D")
+                        accessoryUnit(snapshot.components.hours, label: "H")
+                        accessoryUnit(snapshot.components.minutes, label: "M")
+                    }
+                    .minimumScaleFactor(0.65)
+                }
             }
-            .minimumScaleFactor(0.65)
             .accessibilityLabel(snapshot.accessibilityLabel)
         } else {
             Image(systemName: "hourglass")
@@ -259,10 +268,15 @@ private struct AccessoryRectangularCountdown: View {
                     .font(.system(.headline, design: .rounded, weight: .semibold))
                     .lineLimit(1)
 
-                HStack(spacing: 8) {
-                    accessoryValue(snapshot.components.days, label: "DAYS")
-                    accessoryValue(snapshot.components.hours, label: "HRS")
-                    accessoryValue(snapshot.components.minutes, label: "MINS")
+                if let message = snapshot.message {
+                    Label(message.title, systemImage: message.systemImage)
+                        .font(.system(.subheadline, design: .rounded, weight: .bold))
+                } else {
+                    HStack(spacing: 8) {
+                        accessoryValue(snapshot.components.days, label: "DAYS")
+                        accessoryValue(snapshot.components.hours, label: "HRS")
+                        accessoryValue(snapshot.components.minutes, label: "MINS")
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -290,11 +304,18 @@ private struct AccessoryInlineCountdown: View {
 
     var body: some View {
         if let event {
-            let components = event.countdown(at: now)
-            Label(
-                "\(event.title) · \(components.days)d \(components.hours)h \(components.minutes)m",
-                systemImage: event.category.systemImage
-            )
+            let snapshot = CountdownSnapshot(event: event, now: now)
+            if let message = snapshot.message {
+                Label(
+                    "\(event.title) · \(message.title)",
+                    systemImage: message.systemImage
+                )
+            } else {
+                Label(
+                    "\(event.title) · \(snapshot.components.days)d \(snapshot.components.hours)h \(snapshot.components.minutes)m",
+                    systemImage: event.category.systemImage
+                )
+            }
         } else {
             Label("Add a countdown", systemImage: "hourglass")
         }
@@ -306,9 +327,30 @@ private struct ThreeUnitCountdownDisplay: View {
     let scale: CountdownTileScale
 
     var body: some View {
-        HStack(spacing: scale.spacing) {
-            ForEach(units) { unit in
-                CountdownUnitTile(unit: unit, scale: scale)
+        Group {
+            if let message = snapshot.message {
+                Label(message.title, systemImage: message.systemImage)
+                    .font(.system(
+                        size: scale.messageSize,
+                        weight: .bold,
+                        design: .rounded
+                    ))
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: scale.minimumHeight)
+                    .background(
+                        .white.opacity(0.10),
+                        in: .rect(cornerRadius: scale.cornerRadius)
+                    )
+                    .overlay {
+                        RoundedRectangle(cornerRadius: scale.cornerRadius)
+                            .strokeBorder(.white.opacity(0.18), lineWidth: 0.75)
+                    }
+            } else {
+                HStack(spacing: scale.spacing) {
+                    ForEach(units) { unit in
+                        CountdownUnitTile(unit: unit, scale: scale)
+                    }
+                }
             }
         }
         .accessibilityElement(children: .ignore)
@@ -408,16 +450,30 @@ private struct EmptyWidgetContent: View {
 
 private struct CountdownSnapshot {
     let components: CountdownComponents
-    let isComplete: Bool
+    let state: CountdownLifecycleState
 
     init(event: CountdownEvent, now: Date) {
-        let target = event.nextTargetDate(at: now)
         components = event.countdown(at: now)
-        isComplete = !event.repeatsYearly && target <= now
+        state = event.lifecycleState(at: now)
+    }
+
+    var message: (title: String, systemImage: String)? {
+        switch state {
+        case .upcoming:
+            return nil
+        case .happening:
+            return ("It’s time!", "party.popper.fill")
+        case .onHoliday:
+            return ("On holiday now", "sun.horizon.fill")
+        case .welcomeHome:
+            return ("Welcome home", "house.fill")
+        case .completed:
+            return ("Countdown complete", "sparkles")
+        }
     }
 
     var accessibilityLabel: String {
-        if isComplete { return "Countdown complete" }
+        if let message { return message.title }
         return "\(components.days) days, \(components.hours) hours, \(components.minutes) minutes"
     }
 }
@@ -451,6 +507,14 @@ private enum CountdownTileScale {
         case .small: 6
         case .medium: 7
         case .large: 9
+        }
+    }
+
+    var messageSize: CGFloat {
+        switch self {
+        case .small: 14
+        case .medium: 19
+        case .large: 28
         }
     }
 

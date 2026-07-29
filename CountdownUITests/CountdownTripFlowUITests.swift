@@ -64,6 +64,161 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5))
     }
 
+    func testHomeCreateTileOpensNewCountdownFlow() {
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Countdowns"].waitForExistence(timeout: 5))
+        let createTile = app.buttons["create-countdown-card"]
+
+        for _ in 0..<12 where !createTile.exists || !createTile.isHittable {
+            app.swipeUp()
+        }
+
+        XCTAssertTrue(createTile.waitForExistence(timeout: 3))
+        XCTAssertTrue(createTile.isHittable)
+        XCTAssertEqual(createTile.frame.height, 280, accuracy: 1)
+
+        let windowFrame = app.windows.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(createTile.frame.minX, windowFrame.minX)
+        XCTAssertLessThanOrEqual(createTile.frame.maxX, windowFrame.maxX + 1)
+
+        createTile.tap()
+        XCTAssertTrue(app.navigationBars["New countdown"].waitForExistence(timeout: 3))
+    }
+
+    func testWidgetPromotionShowsRealPreviewAndThreeStepGuide() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_WIDGET_STATUS"] = "missing"
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Countdowns"].waitForExistence(timeout: 5))
+        let card = app.buttons["widget-promotion-card"]
+
+        XCTAssertTrue(card.waitForExistence(timeout: 3))
+        XCTAssertTrue(card.isHittable)
+        card.tap()
+
+        XCTAssertTrue(app.staticTexts["Keep it on your Home Screen"].waitForExistence(timeout: 3))
+        XCTAssertTrue(
+            app.descendants(matching: .any)["widget-promotion-preview"].exists
+        )
+        let showHow = app.buttons["widget-promotion-show-how"]
+        XCTAssertTrue(showHow.isHittable)
+        showHow.tap()
+
+        XCTAssertTrue(app.staticTexts["Add it in three taps"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Touch and hold"].exists)
+        XCTAssertTrue(app.staticTexts["Add a widget"].exists)
+        XCTAssertTrue(app.staticTexts["Find Countdown"].exists)
+        XCTAssertTrue(app.buttons["widget-promotion-complete"].isHittable)
+        capture("Widget installation guide")
+    }
+
+    func testHolidayCountdownShowsLinkedHolidayExtrasAction() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_HX_LINKED"] = "1"
+        app.launch()
+
+        let cards = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "countdown-card-"))
+        let card = cards.firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+
+        let openTrip = app.buttons["holiday-extras-open-trip"]
+        XCTAssertTrue(openTrip.waitForExistence(timeout: 5))
+        XCTAssertTrue(openTrip.isHittable)
+        XCTAssertFalse(app.buttons["holiday-extras-add-trip"].exists)
+        capture("Linked Holiday Extras trip")
+    }
+
+    func testExistingHolidayCanStartHolidayExtrasLinkFlow() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_HX_UNLINKED"] = "1"
+        app.launch()
+
+        let cards = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "countdown-card-"))
+        let card = cards.firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+
+        let addTrip = app.buttons["holiday-extras-add-trip"]
+        XCTAssertTrue(addTrip.waitForExistence(timeout: 5))
+        XCTAssertTrue(addTrip.isHittable)
+        XCTAssertFalse(app.buttons["holiday-extras-open-trip"].exists)
+        addTrip.tap()
+
+        XCTAssertTrue(app.navigationBars["Add to Holiday Extras"].waitForExistence(timeout: 3))
+        let email = app.textFields["holiday-extras-email"]
+        XCTAssertTrue(email.exists)
+        XCTAssertTrue(email.isHittable)
+        capture("Link an existing holiday")
+
+        let submit = app.buttons["holiday-extras-account-submit"]
+        XCTAssertTrue(submit.exists)
+        XCTAssertTrue(submit.isEnabled)
+        XCTAssertTrue(submit.isHittable)
+        submit.tap()
+
+        let openTrip = app.buttons["holiday-extras-open-trip"]
+        XCTAssertTrue(openTrip.waitForExistence(timeout: 5))
+        XCTAssertTrue(openTrip.isHittable)
+        XCTAssertFalse(app.buttons["holiday-extras-add-trip"].exists)
+        capture("Existing holiday linked")
+    }
+
+    func testCountdownActionsUseEqualHeights() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_ACTION_BUTTONS"] = "1"
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Countdown"].waitForExistence(timeout: 5))
+        verifyCountdownActionButtonHeights()
+        capture("Equal-height countdown actions")
+    }
+
+    func testPhotoCanBePositionedSeparatelyForCountdownAndWidget() {
+        app.launchArguments.append("-countdown-ui-test-photo-crop")
+        app.launch()
+
+        let countdownScreen = app.descendants(matching: .any)[
+            "photo-crop-countdown-screen"
+        ]
+        let canvas = app.descendants(matching: .any)["photo-crop-canvas"]
+        let zoom = app.sliders["photo-crop-zoom"]
+        let continueButton = app.buttons["photo-crop-continue"]
+
+        XCTAssertTrue(countdownScreen.waitForExistence(timeout: 5))
+        XCTAssertTrue(canvas.waitForExistence(timeout: 3))
+        XCTAssertTrue(canvas.isHittable)
+        XCTAssertTrue(zoom.exists)
+        XCTAssertTrue(continueButton.exists)
+        XCTAssertTrue(continueButton.isHittable)
+
+        canvas.pinch(withScale: 1.45, velocity: 1)
+        let countdownStart = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let countdownEnd = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.68, dy: 0.38))
+        countdownStart.press(forDuration: 0.15, thenDragTo: countdownEnd)
+        capture("Countdown photo crop")
+
+        continueButton.tap()
+
+        let widgetScreen = app.descendants(matching: .any)["photo-crop-widget-screen"]
+        let saveButton = app.buttons["photo-crop-save"]
+        XCTAssertTrue(widgetScreen.waitForExistence(timeout: 3))
+        XCTAssertTrue(canvas.exists)
+        XCTAssertTrue(canvas.isHittable)
+        XCTAssertTrue(saveButton.exists)
+        XCTAssertTrue(saveButton.isHittable)
+
+        canvas.pinch(withScale: 1.25, velocity: 1)
+        let widgetStart = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let widgetEnd = canvas.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.58))
+        widgetStart.press(forDuration: 0.15, thenDragTo: widgetEnd)
+        capture("Widget photo crop")
+
+        saveButton.tap()
+        XCTAssertTrue(app.navigationBars["Countdown"].waitForExistence(timeout: 5))
+        XCTAssertFalse(widgetScreen.exists)
+    }
+
     func testHomeRoutesToSwipeableCountdownsAndPast() {
         app.launchEnvironment["COUNTDOWN_UI_TEST_NAVIGATION"] = "1"
         app.launch()
@@ -112,6 +267,127 @@ final class CountdownTripFlowUITests: XCTestCase {
         capture("Countdown tab after horizontal swipe")
     }
 
+    func testHolidayLifecycleCelebratesAndShowsWelcomeHome() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_LIFECYCLE"] = "1"
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Countdowns"].waitForExistence(timeout: 5))
+
+        let activeCard = app.buttons[
+            "countdown-card-00000000-0000-0000-0000-000000000104"
+        ]
+        for _ in 0..<10 where !activeCard.exists || !activeCard.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(activeCard.waitForExistence(timeout: 3))
+        XCTAssertTrue(
+            activeCard.label.localizedCaseInsensitiveContains("On holiday now")
+        )
+        activeCard.tap()
+
+        XCTAssertTrue(
+            app.staticTexts["countdown-celebration"]
+                .waitForExistence(timeout: 2)
+        )
+        let onHoliday = app.descendants(matching: .any)[
+            "countdown-lifecycle-on-holiday"
+        ]
+        XCTAssertTrue(onHoliday.waitForExistence(timeout: 5))
+        capture("On holiday celebration")
+
+        tapButton("Past")
+        let welcomeHomeRow = app.buttons[
+            "past-countdown-row-00000000-0000-0000-0000-000000000105"
+        ]
+        XCTAssertTrue(welcomeHomeRow.waitForExistence(timeout: 3))
+        XCTAssertTrue(
+            welcomeHomeRow.label.localizedCaseInsensitiveContains("Welcome home")
+        )
+        welcomeHomeRow.tap()
+
+        let welcomeHome = app.descendants(matching: .any)[
+            "countdown-lifecycle-welcome-home"
+        ]
+        XCTAssertTrue(welcomeHome.waitForExistence(timeout: 5))
+        capture("Welcome home countdown")
+    }
+
+    func testBirthdayAtZeroSmashesPinyataBeforeCelebrating() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_BIRTHDAY_SMASH"] = "1"
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PORTRAIT_IMAGE"] = "1"
+        app.launch()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["birthday-pinata-smash"]
+                .waitForExistence(timeout: 5)
+        )
+
+        let pinyata = app.buttons["birthday-pinata-button"]
+        XCTAssertTrue(pinyata.waitForExistence(timeout: 3))
+        XCTAssertTrue(pinyata.isHittable)
+        XCTAssertFalse(app.staticTexts["countdown-celebration"].exists)
+        let close = app.buttons["birthday-pinata-close"]
+        XCTAssertTrue(close.exists)
+        XCTAssertTrue(close.isHittable)
+        XCTAssertGreaterThan(
+            close.frame.minY,
+            44,
+            "The close button must clear the status bar"
+        )
+        let windowFrame = app.windows.firstMatch.frame
+        XCTAssertGreaterThanOrEqual(pinyata.frame.minX, windowFrame.minX)
+        XCTAssertLessThanOrEqual(pinyata.frame.maxX, windowFrame.maxX)
+        XCTAssertGreaterThanOrEqual(pinyata.frame.minY, windowFrame.minY)
+        XCTAssertLessThanOrEqual(pinyata.frame.maxY, windowFrame.maxY)
+        capture("Birthday Pinyata before the smash")
+
+        for _ in 0..<3 {
+            pinyata.tap()
+        }
+
+        Thread.sleep(forTimeInterval: 0.24)
+        let crackedAttachment = XCTAttachment(screenshot: app.screenshot())
+        crackedAttachment.name = "Birthday Pinyata cracked after three hits"
+        crackedAttachment.lifetime = .keepAlways
+        add(crackedAttachment)
+
+        pinyata.tap()
+        Thread.sleep(forTimeInterval: 0.24)
+        let burstAttachment = XCTAttachment(screenshot: app.screenshot())
+        burstAttachment.name = "Birthday Pinyata physically smashed open"
+        burstAttachment.lifetime = .keepAlways
+        add(burstAttachment)
+
+        Thread.sleep(forTimeInterval: 0.42)
+        let sweetsAttachment = XCTAttachment(screenshot: app.screenshot())
+        sweetsAttachment.name = "Birthday sweets falling from the emptying Pinyata"
+        sweetsAttachment.lifetime = .keepAlways
+        add(sweetsAttachment)
+
+        XCTAssertTrue(
+            app.staticTexts["birthday-pinata-reveal-title"]
+                .waitForExistence(timeout: 3)
+        )
+        XCTAssertEqual(
+            app.staticTexts["birthday-pinata-reveal-title"].label,
+            "Jamie"
+        )
+        XCTAssertTrue(
+            app.staticTexts["countdown-celebration"]
+                .waitForExistence(timeout: 3)
+        )
+        let continueButton = app.buttons["birthday-pinata-continue"]
+        XCTAssertTrue(continueButton.exists)
+        XCTAssertTrue(continueButton.isHittable)
+        capture("Birthday Pinyata reveal")
+
+        continueButton.tap()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["birthday-pinata-smash"]
+                .waitForNonExistence(timeout: 3)
+        )
+    }
+
     func testHolidayExtrasAccountStepFitsAndCompletes() {
         app.launchArguments.append("-countdown-ui-test-account-screen")
         app.launch()
@@ -144,6 +420,166 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["UI account trip"].waitForExistence(timeout: 5))
     }
 
+    func testHolidayExtrasAccountStepCanBeSkipped() {
+        app.launchArguments.append("-countdown-ui-test-account-screen")
+        app.launch()
+
+        tapButton("New countdown")
+        XCTAssertTrue(
+            app.staticTexts["Save with Holiday Extras"]
+                .waitForExistence(timeout: 3)
+        )
+
+        let createButton = app.buttons["create-holiday-countdown"]
+        let skipButton = app.buttons["skip-holiday-extras-account"]
+        XCTAssertTrue(createButton.waitForExistence(timeout: 3))
+        XCTAssertTrue(skipButton.waitForExistence(timeout: 3))
+        XCTAssertTrue(skipButton.isEnabled)
+        XCTAssertTrue(skipButton.isHittable)
+        XCTAssertGreaterThanOrEqual(
+            skipButton.frame.minY,
+            createButton.frame.maxY,
+            "Skip should sit below the primary action"
+        )
+
+        skipButton.tap()
+        XCTAssertTrue(
+            app.staticTexts["UI account trip"].waitForExistence(timeout: 5)
+        )
+        XCTAssertFalse(app.textFields["holiday-extras-email"].exists)
+    }
+
+    func testHolidayExtrasTripInfoUsesBottomSheet() {
+        app.launchArguments.append("-countdown-ui-test-account-screen")
+        app.launch()
+
+        tapButton("New countdown")
+        XCTAssertTrue(
+            app.staticTexts["Save with Holiday Extras"]
+                .waitForExistence(timeout: 3)
+        )
+
+        let infoButton = app.buttons["holiday-extras-trip-info"]
+        XCTAssertTrue(infoButton.waitForExistence(timeout: 3))
+        XCTAssertTrue(infoButton.isHittable)
+        infoButton.tap()
+
+        let infoSheet = app.descendants(matching: .any)[
+            "holiday-extras-trip-info-sheet"
+        ]
+        XCTAssertTrue(infoSheet.waitForExistence(timeout: 3))
+        XCTAssertEqual(
+            infoSheet.descendants(matching: .scrollView).count,
+            0,
+            "Trip information must fit without scrolling"
+        )
+        XCTAssertTrue(app.staticTexts["Add your trip"].exists)
+        let logo = app.images["holiday-extras-trip-info-logo"]
+        XCTAssertTrue(logo.exists)
+        XCTAssertTrue(app.staticTexts["No retyping"].exists)
+        XCTAssertTrue(app.staticTexts["Everything together"].exists)
+        XCTAssertTrue(app.staticTexts["Ready in the app"].exists)
+        XCTAssertTrue(
+            app.staticTexts[
+                "Your dates and flight details come with you."
+            ].exists
+        )
+        XCTAssertTrue(
+            app.staticTexts[
+                "Add parking, hotels, lounges and more to your trip with a 10% discount."
+            ].exists
+        )
+        XCTAssertTrue(
+            app.staticTexts[
+                "No login required — your trip magically appears in the Holiday Extras app."
+            ].exists
+        )
+        XCTAssertFalse(
+            app.staticTexts[
+                "Your email creates or connects a free Holiday Extras account."
+            ].exists
+        )
+
+        let windowFrame = app.windows.firstMatch.frame
+        XCTAssertLessThan(infoSheet.frame.height, windowFrame.height * 0.72)
+        XCTAssertGreaterThan(infoSheet.frame.height, windowFrame.height * 0.35)
+        XCTAssertGreaterThan(infoSheet.frame.minY, windowFrame.minY)
+        XCTAssertGreaterThan(
+            infoSheet.frame.minX,
+            windowFrame.minX,
+            "The glass panel should float in from the leading screen edge"
+        )
+        XCTAssertLessThan(
+            infoSheet.frame.maxX,
+            windowFrame.maxX,
+            "The glass panel should float in from the trailing screen edge"
+        )
+        XCTAssertGreaterThan(
+            windowFrame.maxY - infoSheet.frame.maxY,
+            6,
+            "The glass panel should float above the bottom screen edge"
+        )
+        XCTAssertLessThan(
+            windowFrame.maxY - infoSheet.frame.maxY,
+            20,
+            "The panel should still read as a bottom sheet"
+        )
+
+        let dismissButton = app.buttons[
+            "holiday-extras-trip-info-dismiss"
+        ]
+        let closeButton = app.buttons[
+            "holiday-extras-trip-info-close"
+        ]
+        XCTAssertTrue(dismissButton.exists)
+        XCTAssertTrue(dismissButton.isHittable)
+        XCTAssertGreaterThan(
+            dismissButton.frame.width,
+            infoSheet.frame.width * 0.75,
+            "The primary dismissal action should be full width"
+        )
+        XCTAssertTrue(closeButton.exists)
+        XCTAssertTrue(closeButton.isHittable)
+        let closeTopInset = closeButton.frame.minY - infoSheet.frame.minY
+        let closeTrailingInset = infoSheet.frame.maxX - closeButton.frame.maxX
+        XCTAssertEqual(
+            closeTopInset,
+            closeTrailingInset,
+            accuracy: 1,
+            "The close button should have equal top and trailing spacing"
+        )
+        XCTAssertGreaterThanOrEqual(
+            logo.frame.minY,
+            infoSheet.frame.minY,
+            "The Pinyata logo must stay inside the glass panel"
+        )
+        XCTAssertGreaterThanOrEqual(
+            closeButton.frame.minY,
+            infoSheet.frame.minY,
+            "The close button must stay inside the glass panel"
+        )
+        XCTAssertLessThanOrEqual(
+            dismissButton.frame.maxY,
+            infoSheet.frame.maxY,
+            "The primary dismissal action must stay inside the glass panel"
+        )
+        capture("Why add a trip to Holiday Extras")
+
+        closeButton.tap()
+        XCTAssertFalse(infoSheet.waitForExistence(timeout: 2))
+        XCTAssertTrue(
+            app.textFields["holiday-extras-email"].isHittable
+        )
+
+        infoButton.tap()
+        XCTAssertTrue(infoSheet.waitForExistence(timeout: 2))
+        infoSheet.swipeDown()
+        XCTAssertFalse(
+            infoSheet.waitForExistence(timeout: 2),
+            "Trip information should dismiss with a downward swipe"
+        )
+    }
+
     func testExistingHolidayExtrasAccountVerifiesAndCreatesTrip() {
         app.launchArguments.append("-countdown-ui-test-account-screen")
         app.launchEnvironment["COUNTDOWN_UI_TEST_HX_EXISTING"] = "1"
@@ -153,15 +589,15 @@ final class CountdownTripFlowUITests: XCTestCase {
         let emailField = app.textFields["holiday-extras-email"]
         XCTAssertTrue(emailField.waitForExistence(timeout: 3))
         emailField.typeText("returning@holidayextras.test")
-        tapButton("Create holiday countdown")
+        tapHolidayExtrasSubmit()
 
-        XCTAssertTrue(app.staticTexts["Check your email"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Check your inbox"].waitForExistence(timeout: 3))
         let codeField = app.textFields["holiday-extras-code"]
         XCTAssertTrue(codeField.waitForExistence(timeout: 3))
-        codeField.typeText("123456")
+        codeField.typeText("12345")
 
         let verifyButton = app.buttons["create-holiday-countdown"]
-        XCTAssertTrue(verifyButton.isEnabled)
+        XCTAssertFalse(verifyButton.isEnabled)
         XCTAssertTrue(verifyButton.isHittable)
         let window = app.windows.firstMatch.frame
         XCTAssertGreaterThanOrEqual(codeField.frame.minX, window.minX)
@@ -173,7 +609,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
 
-        verifyButton.tap()
+        codeField.typeText("6")
         XCTAssertTrue(app.staticTexts["UI account trip"].waitForExistence(timeout: 5))
     }
 
@@ -193,7 +629,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         let unique = UUID().uuidString.lowercased()
         emailField.typeText("countdown-\(unique)@holidayextras.test")
 
-        tapButton("Create holiday countdown")
+        tapHolidayExtrasSubmit()
         XCTAssertTrue(
             app.staticTexts["UI account trip"].waitForExistence(timeout: 30),
             "The app did not complete staging account authentication and Traveller trip creation"
@@ -264,6 +700,19 @@ final class CountdownTripFlowUITests: XCTestCase {
         ).allElementsBoundByIndex
         let confirmation = deleteChoices.first { $0.isHittable }
         XCTAssertNotNil(confirmation)
+        let prompt = app.staticTexts["Delete this countdown?"]
+        XCTAssertTrue(prompt.waitForExistence(timeout: 3))
+        XCTAssertLessThan(
+            delete.frame.minY - prompt.frame.maxY,
+            420,
+            "The delete confirmation should be anchored above the delete row"
+        )
+
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "Delete confirmation anchored to destructive row"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
         confirmation?.tap()
 
         XCTAssertTrue(app.navigationBars["Countdown"].waitForExistence(timeout: 5))
@@ -295,6 +744,35 @@ final class CountdownTripFlowUITests: XCTestCase {
         capture("Birthday final preview")
         tapButton("Start countdown")
         XCTAssertTrue(app.staticTexts["Jamie"].waitForExistence(timeout: 5))
+
+        if app.buttons["birthday-pinata-button"].waitForExistence(timeout: 1) {
+            for _ in 0..<4 {
+                app.buttons["birthday-pinata-button"].tap()
+            }
+            XCTAssertTrue(
+                app.buttons["birthday-pinata-continue"]
+                    .waitForExistence(timeout: 3)
+            )
+            XCTAssertTrue(
+                app.staticTexts["countdown-celebration"]
+                    .waitForExistence(timeout: 3)
+            )
+            app.buttons["birthday-pinata-continue"].tap()
+        } else {
+            XCTAssertTrue(
+                app.staticTexts["countdown-celebration"]
+                    .waitForExistence(timeout: 3)
+            )
+        }
+
+        XCTAssertTrue(app.buttons["Countdown"].isSelected)
+        let createdCountdownTitle = app.staticTexts["countdown-event-title"]
+        XCTAssertTrue(createdCountdownTitle.waitForExistence(timeout: 3))
+        XCTAssertEqual(
+            createdCountdownTitle.label,
+            "Jamie",
+            "Creating a countdown must select its page in the Countdown tab"
+        )
         XCTAssertTrue(app.buttons["countdown-add-photo-button"].isHittable)
         verifyCountdownTiles()
 
@@ -558,7 +1036,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Save with Holiday Extras"].waitForExistence(timeout: 3))
         capture("14 Holiday Extras account")
         enterHolidayExtrasEmail()
-        tapButton("Create holiday countdown")
+        tapHolidayExtrasSubmit()
 
         XCTAssertTrue(app.buttons["Share"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["countdown-add-photo-button"].isHittable)
@@ -566,8 +1044,8 @@ final class CountdownTripFlowUITests: XCTestCase {
         tapButton("Share")
         XCTAssertTrue(app.navigationBars["Share countdown"].waitForExistence(timeout: 3))
         capture("16 Share story")
-        tapButton("Post")
-        capture("17 Share post")
+        tapButton("Feed")
+        capture("17 Share feed")
         tapButton("Square")
         capture("18 Share square")
     }
@@ -670,7 +1148,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         tapButton("Continue")
         XCTAssertTrue(app.staticTexts["Save with Holiday Extras"].waitForExistence(timeout: 3))
         enterHolidayExtrasEmail()
-        tapButton("Create holiday countdown")
+        tapHolidayExtrasSubmit()
         XCTAssertTrue(app.staticTexts[title].waitForExistence(timeout: 5))
         let addPhoto = app.buttons["countdown-add-photo-button"]
         XCTAssertTrue(addPhoto.waitForExistence(timeout: 3))
@@ -694,12 +1172,19 @@ final class CountdownTripFlowUITests: XCTestCase {
         tapButton("Share")
         XCTAssertTrue(app.navigationBars["Share countdown"].waitForExistence(timeout: 3))
 
-        for format in ["Story", "Post", "Square"] {
-            tapButton(format)
+        for (title, rawValue) in [
+            ("Story", "story"),
+            ("Feed", "post"),
+            ("Square", "square")
+        ] {
+            tapButton(title)
 
-            let identifier = "share-card-\(format.lowercased())"
+            let identifier = "share-card-\(rawValue)"
             let card = app.descendants(matching: .any)[identifier]
-            XCTAssertTrue(card.waitForExistence(timeout: 3), "Missing \(format) share preview")
+            XCTAssertTrue(
+                card.waitForExistence(timeout: 3),
+                "Missing \(title) share preview"
+            )
 
             let windowFrame = app.windows.firstMatch.frame
             let cardFrame = card.frame
@@ -711,10 +1196,13 @@ final class CountdownTripFlowUITests: XCTestCase {
             XCTAssertLessThanOrEqual(cardFrame.maxY, windowFrame.maxY + 1)
 
             let attachment = XCTAttachment(screenshot: app.screenshot())
-            attachment.name = "\(format) share preview"
+            attachment.name = "\(title) share preview"
             attachment.lifetime = .keepAlways
             add(attachment)
         }
+
+        XCTAssertFalse(app.buttons["share-template-postcard"].exists)
+        XCTAssertFalse(app.buttons["share-template-bigDays"].exists)
     }
 
     private func verifyCountdownTiles() {
@@ -744,10 +1232,48 @@ final class CountdownTripFlowUITests: XCTestCase {
         add(attachment)
     }
 
+    private func verifyCountdownActionButtonHeights() {
+        let holidayExtras = app.buttons["holiday-extras-open-trip"]
+        let addPhoto = app.buttons["countdown-add-photo-button"]
+        let share = app.buttons["countdown-share-button"]
+        let countdownTab = app.buttons["Countdown"]
+        let travelDetails = app.staticTexts["countdown-travel-details"]
+
+        XCTAssertTrue(holidayExtras.waitForExistence(timeout: 3))
+        XCTAssertTrue(addPhoto.waitForExistence(timeout: 3))
+        XCTAssertTrue(share.waitForExistence(timeout: 3))
+        XCTAssertTrue(countdownTab.waitForExistence(timeout: 3))
+        XCTAssertTrue(travelDetails.waitForExistence(timeout: 3))
+        XCTAssertTrue(holidayExtras.isHittable)
+        XCTAssertTrue(addPhoto.isHittable)
+        XCTAssertTrue(share.isHittable)
+        XCTAssertEqual(holidayExtras.frame.height, addPhoto.frame.height, accuracy: 1)
+        XCTAssertEqual(addPhoto.frame.height, share.frame.height, accuracy: 1)
+        XCTAssertEqual(share.frame.height, countdownTab.frame.height, accuracy: 2)
+        XCTAssertLessThan(
+            travelDetails.frame.maxY + 8,
+            holidayExtras.frame.minY,
+            "Countdown details must clear the bottom action stack"
+        )
+    }
+
     private func tapButton(_ label: String, timeout: TimeInterval = 3) {
         let button = app.buttons[label].firstMatch
         XCTAssertTrue(button.waitForExistence(timeout: timeout), "Missing button: \(label)")
         XCTAssertTrue(button.isHittable, "Button is not hittable: \(label)")
+        button.tap()
+    }
+
+    private func tapHolidayExtrasSubmit(timeout: TimeInterval = 3) {
+        let button = app.buttons["create-holiday-countdown"]
+        XCTAssertTrue(
+            button.waitForExistence(timeout: timeout),
+            "Missing Holiday Extras account submit button"
+        )
+        XCTAssertTrue(
+            button.isHittable,
+            "Holiday Extras account submit button is not hittable"
+        )
         button.tap()
     }
 

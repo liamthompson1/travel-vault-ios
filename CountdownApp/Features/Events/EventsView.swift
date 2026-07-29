@@ -2,6 +2,8 @@ import SwiftUI
 
 struct CountdownPagerView: View {
     @Environment(EventStore.self) private var store
+    let isActive: Bool
+    let requestedEventID: UUID?
     @State private var selectedEventID: UUID?
     @State private var showsWizard = false
     @State private var editingEvent: CountdownEvent?
@@ -30,7 +32,13 @@ struct CountdownPagerView: View {
                         } description: {
                             Text("Create something new to start counting down.")
                         } actions: {
-                            Button("Create countdown") { showsWizard = true }
+                            Button("Create countdown") {
+                                CountdownAnalytics.trackClick(
+                                    "new_countdown_opened",
+                                    value: "countdown-empty-state"
+                                )
+                                showsWizard = true
+                            }
                                 .buttonStyle(.glassProminent)
                         }
                         .padding(.horizontal, 24)
@@ -40,7 +48,9 @@ struct CountdownPagerView: View {
                                 CountdownExperienceView(
                                     eventID: event.id,
                                     showsEditButton: false,
-                                    showsBackdrop: false
+                                    showsBackdrop: false,
+                                    isActive: isActive
+                                        && selectedEventID == event.id
                                 )
                                     .tag(event.id as UUID?)
                             }
@@ -72,7 +82,13 @@ struct CountdownPagerView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     if let selectedEvent {
-                        Button { editingEvent = selectedEvent } label: {
+                        Button {
+                            CountdownAnalytics.trackClick(
+                                "countdown_edit_opened",
+                                value: selectedEvent.category.rawValue
+                            )
+                            editingEvent = selectedEvent
+                        } label: {
                             Image(systemName: "pencil")
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
@@ -82,7 +98,9 @@ struct CountdownPagerView: View {
                 }
             }
         }
-        .sheet(isPresented: $showsWizard) {
+        .sheet(isPresented: $showsWizard, onDismiss: {
+            CountdownAnalytics.trackPage(.countdown)
+        }) {
             NewCountdownWizard()
         }
         .sheet(item: $editingEvent) { event in
@@ -90,13 +108,26 @@ struct CountdownPagerView: View {
         }
         .onAppear(perform: synchroniseSelection)
         .onChange(of: eventIDs) { _, _ in synchroniseSelection() }
+        .onChange(of: requestedEventID, initial: true) { _, eventID in
+            guard let eventID, eventIDs.contains(eventID) else { return }
+            selectedEventID = eventID
+        }
+        .onChange(of: isActive) { _, active in
+            guard active else { return }
+            synchroniseSelection()
+        }
         .onChange(of: store.activeEventID) { _, eventID in
             guard let eventID, eventIDs.contains(eventID) else { return }
             selectedEventID = eventID
         }
         .onChange(of: selectedEventID) { _, eventID in
-            guard let eventID, eventIDs.contains(eventID) else { return }
+            guard isActive,
+                  let eventID,
+                  eventIDs.contains(eventID) else { return }
             store.open(eventID: eventID)
+            if let event = store.event(id: eventID) {
+                CountdownAnalytics.trackCountdownViewed(event)
+            }
         }
     }
 
@@ -112,7 +143,10 @@ struct CountdownPagerView: View {
     }
 
     private func synchroniseSelection() {
-        if let activeEventID = store.activeEventID,
+        if let requestedEventID,
+           eventIDs.contains(requestedEventID) {
+            selectedEventID = requestedEventID
+        } else if let activeEventID = store.activeEventID,
            eventIDs.contains(activeEventID) {
             selectedEventID = activeEventID
         } else {
@@ -180,6 +214,13 @@ struct PastEventsView: View {
                                     EventRow(event: event)
                                         .contentShape(Rectangle())
                                 }
+                                .simultaneousGesture(TapGesture().onEnded {
+                                    CountdownAnalytics.trackClick(
+                                        "past_countdown_opened",
+                                        value: event.category.rawValue
+                                    )
+                                    CountdownAnalytics.trackCountdownViewed(event)
+                                })
                                 .accessibilityIdentifier("past-countdown-row-\(event.id.uuidString)")
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) { store.delete(event) } label: {
@@ -190,6 +231,7 @@ struct PastEventsView: View {
                         }
                     }
                     .listStyle(.plain)
+                    .trackCountdownScroll(screen: "past")
                     .scrollContentBackground(.hidden)
                 }
             }
@@ -197,7 +239,10 @@ struct PastEventsView: View {
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $searchText, prompt: "Search past countdowns")
             .navigationDestination(for: UUID.self) { id in
-                CountdownExperienceView(eventID: id)
+                CountdownExperienceView(
+                    eventID: id,
+                    analyticsScreen: .past
+                )
             }
             .toolbar {
                 ToolbarItem(placement: .principal) {
@@ -209,6 +254,17 @@ struct PastEventsView: View {
             guard let selectedID = path.last,
                   !events.contains(where: { $0.id == selectedID }) else { return }
             path.removeAll()
+        }
+        .onChange(of: searchText) { oldValue, newValue in
+            if oldValue.isEmpty, !newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "past_search_started"
+                )
+            } else if !oldValue.isEmpty, newValue.isEmpty {
+                CountdownAnalytics.trackClick(
+                    "past_search_cleared"
+                )
+            }
         }
     }
 }
@@ -254,7 +310,7 @@ private struct EventRow: View {
 
                     Spacer(minLength: 8)
 
-                    Text("Passed")
+                    Text(event.statusText())
                         .font(.countdown(.caption, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .lineLimit(1)

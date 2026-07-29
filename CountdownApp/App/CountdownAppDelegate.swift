@@ -25,6 +25,8 @@ private final class NotificationResponseCompletion: @unchecked Sendable {
 }
 
 final class CountdownAppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
+    static let launchTimestamp = Date()
+
     func application(
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil

@@ -7,6 +7,7 @@ import WidgetKit
 @Observable
 final class EventStore {
     private(set) var events: [CountdownEvent]
+    private(set) var recentlyCreatedEventID: UUID?
     var activeEventID: UUID?
 
     private let storage: SharedEventStorage
@@ -33,8 +34,12 @@ final class EventStore {
         }
 
 #if DEBUG
+        applyUITestBirthdaySmashFixtureIfNeeded()
         applyUITestPortraitImageIfNeeded()
         applyUITestNavigationFixturesIfNeeded()
+        applyUITestHolidayExtrasLinkIfNeeded()
+        applyUITestLifecycleFixturesIfNeeded()
+        applyUITestActionButtonFixtureIfNeeded()
 #endif
 
         // A widget can retain an empty installation snapshot until its next policy
@@ -62,7 +67,7 @@ final class EventStore {
             return active
         }
         if let featured = events.first(where: \.isFeatured) { return featured }
-        return sortedEvents.first(where: { $0.daysRemaining() >= 0 }) ?? sortedEvents.last
+        return sortedEvents.first(where: { !$0.isPast() }) ?? sortedEvents.last
     }
 
     func event(id: UUID) -> CountdownEvent? {
@@ -83,6 +88,9 @@ final class EventStore {
         removesExistingImage: Bool = false
     ) throws {
         var updated = event
+        let existingEvent = events.first { $0.id == updated.id }
+        let isNewEvent = existingEvent == nil
+        let previouslyHadImage = existingEvent?.imageFilename != nil
 
         if removesExistingImage {
             storage.deleteImage(named: updated.imageFilename)
@@ -108,9 +116,27 @@ final class EventStore {
 
         try persist()
         activeEventID = updated.id
+        if isNewEvent {
+            recentlyCreatedEventID = updated.id
+            CountdownAnalytics.trackCountdownCreated(updated)
+        } else if newImageData != nil, !previouslyHadImage {
+            CountdownAnalytics.trackClick(
+                "countdown_photo_added",
+                value: updated.category.rawValue
+            )
+        } else if removesExistingImage, previouslyHadImage {
+            CountdownAnalytics.trackClick(
+                "countdown_photo_removed",
+                value: updated.category.rawValue
+            )
+        }
     }
 
     func delete(_ event: CountdownEvent) {
+        CountdownAnalytics.trackClick(
+            "countdown_deleted",
+            value: event.category.rawValue
+        )
         storage.deleteImage(named: event.imageFilename)
         events.removeAll { $0.id == event.id }
         if activeEventID == event.id { activeEventID = nil }
@@ -118,7 +144,18 @@ final class EventStore {
         if !events.isEmpty, !events.contains(where: \.isFeatured) {
             events[0].isFeatured = true
         }
-        try? persist()
+        do {
+            try persist()
+            CountdownAnalytics.trackAutomatic(
+                "countdown_delete_succeeded",
+                value: event.category.rawValue
+            )
+        } catch {
+            CountdownAnalytics.trackError(
+                code: "delete-failed",
+                component: "countdown"
+            )
+        }
     }
 
     func setFeatured(_ event: CountdownEvent) {
@@ -126,7 +163,18 @@ final class EventStore {
             events[index].isFeatured = events[index].id == event.id
         }
         activeEventID = event.id
-        try? persist()
+        do {
+            try persist()
+            CountdownAnalytics.trackAutomatic(
+                "main_countdown_updated",
+                value: event.category.rawValue
+            )
+        } catch {
+            CountdownAnalytics.trackError(
+                code: "feature-save-failed",
+                component: "countdown"
+            )
+        }
     }
 
     func open(url: URL) {
@@ -140,6 +188,37 @@ final class EventStore {
     func open(eventID: UUID) {
         guard events.contains(where: { $0.id == eventID }) else { return }
         activeEventID = eventID
+    }
+
+    func consumeCelebration(
+        for event: CountdownEvent,
+        at now: Date = .now,
+        calendar: Calendar = .current
+    ) -> Bool {
+        guard let target = event.celebrationTargetDate(
+            at: now,
+            calendar: calendar
+        ) else {
+            return false
+        }
+
+        let occurrenceKey = [
+            event.id.uuidString,
+            String(Int(target.timeIntervalSince1970))
+        ].joined(separator: ":")
+        let defaults = UserDefaults(
+            suiteName: SharedEventStorage.appGroupIdentifier
+        ) ?? .standard
+        let storageKey = "countdown.celebrated-occurrences.v1"
+        var celebrated = Set(defaults.stringArray(forKey: storageKey) ?? [])
+        guard celebrated.insert(occurrenceKey).inserted else { return false }
+
+        // Keep the preference small even for long-running yearly countdowns.
+        while celebrated.count > 200 {
+            celebrated.remove(at: celebrated.startIndex)
+        }
+        defaults.set(Array(celebrated), forKey: storageKey)
+        return true
     }
 
     private func persist() throws {
@@ -188,6 +267,30 @@ final class EventStore {
         events.append(contentsOf: fixtures)
     }
 
+    private func applyUITestBirthdaySmashFixtureIfNeeded() {
+        guard ProcessInfo.processInfo.environment[
+            "COUNTDOWN_UI_TEST_BIRTHDAY_SMASH"
+        ] == "1" else {
+            return
+        }
+
+        let id = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000107"
+        )!
+        let event = CountdownEvent(
+            id: id,
+            title: "Jamie",
+            targetDate: Date.now.addingTimeInterval(-3),
+            includesTime: true,
+            category: .birthday,
+            theme: .celebration,
+            isFeatured: true
+        )
+
+        events = [event]
+        activeEventID = id
+    }
+
     private func applyUITestPortraitImageIfNeeded() {
         guard ProcessInfo.processInfo.environment["COUNTDOWN_UI_TEST_PORTRAIT_IMAGE"] == "1",
               !events.isEmpty else { return }
@@ -208,6 +311,109 @@ final class EventStore {
             events[index].imageFilename = try? storage.saveImage(data, for: events[index].id)
         }
         try? storage.saveEvents(events)
+    }
+
+    private func applyUITestHolidayExtrasLinkIfNeeded() {
+        let environment = ProcessInfo.processInfo.environment
+        guard !events.isEmpty,
+              environment["COUNTDOWN_UI_TEST_HX_LINKED"] == "1"
+                || environment["COUNTDOWN_UI_TEST_HX_UNLINKED"] == "1" else { return }
+
+        for index in events.indices where !events[index].isPast() {
+            events[index].category = .holiday
+            if environment["COUNTDOWN_UI_TEST_HX_LINKED"] == "1" {
+                events[index].holidayExtrasTripID = "ui-test-trip-id"
+                events[index].holidayExtrasAccountEmail = "person@example.com"
+                events[index].holidayExtrasLinkedAt = .now
+            } else {
+                events[index].holidayExtrasTripID = nil
+                events[index].holidayExtrasAccountEmail = nil
+                events[index].holidayExtrasLinkedAt = nil
+            }
+        }
+    }
+
+    private func applyUITestLifecycleFixturesIfNeeded() {
+        guard ProcessInfo.processInfo.environment[
+            "COUNTDOWN_UI_TEST_LIFECYCLE"
+        ] == "1" else {
+            return
+        }
+
+        let calendar = Calendar.current
+        let now = Date.now
+        let onHolidayID = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000104"
+        )!
+        let welcomeHomeID = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000105"
+        )!
+        let fixtureIDs = Set([onHolidayID, welcomeHomeID])
+
+        for index in events.indices {
+            events[index].isFeatured = false
+        }
+        events.removeAll { fixtureIDs.contains($0.id) }
+        events.append(
+            CountdownEvent(
+                id: onHolidayID,
+                title: "Mallorca escape",
+                targetDate: now.addingTimeInterval(-3),
+                endDate: calendar.date(byAdding: .day, value: 5, to: now),
+                includesTime: true,
+                category: .holiday,
+                theme: .sunset,
+                isFeatured: true
+            )
+        )
+        events.append(
+            CountdownEvent(
+                id: welcomeHomeID,
+                title: "Lisbon city break",
+                targetDate: calendar.date(byAdding: .day, value: -5, to: now)
+                    ?? now,
+                endDate: calendar.date(byAdding: .day, value: -1, to: now),
+                category: .holiday,
+                theme: .lagoon
+            )
+        )
+    }
+
+    private func applyUITestActionButtonFixtureIfNeeded() {
+        guard ProcessInfo.processInfo.environment[
+            "COUNTDOWN_UI_TEST_ACTION_BUTTONS"
+        ] == "1" else {
+            return
+        }
+
+        let id = UUID(
+            uuidString: "00000000-0000-0000-0000-000000000106"
+        )!
+        let target = Calendar.current.date(
+            byAdding: .day,
+            value: 7,
+            to: .now
+        ) ?? .now
+        let event = CountdownEvent(
+            id: id,
+            title: "Action button holiday",
+            targetDate: target,
+            category: .holiday,
+            theme: .lagoon,
+            travelDetails: TravelDetails(
+                departureAirport: "LHR",
+                arrivalAirport: "CDG",
+                airline: "Air France",
+                flightNumber: "AF1381",
+                finalDestination: nil
+            ),
+            holidayExtrasTripID: "ui-test-trip-id",
+            holidayExtrasAccountEmail: "person@example.com",
+            holidayExtrasLinkedAt: .now
+        )
+
+        events = [event]
+        activeEventID = id
     }
 #endif
 }

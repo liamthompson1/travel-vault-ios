@@ -116,9 +116,10 @@ struct EventBackdrop: View {
         GeometryReader { geometry in
             ZStack {
                 if let imageData, let image = UIImage(data: imageData) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
+                    CroppedEventImage(
+                        image: image,
+                        crop: event.countdownImageCrop ?? .centered
+                    )
                         .frame(width: geometry.size.width, height: geometry.size.height)
                         .clipped()
                 } else {
@@ -160,6 +161,23 @@ extension Font {
 
     static func countdown(size: CGFloat, weight: Weight = .regular) -> Font {
         .system(size: size, weight: weight, design: .rounded)
+    }
+}
+
+enum CountdownActionButtonMetrics {
+    static let height: CGFloat = 40
+    static let spacing: CGFloat = 10
+    static let labelFont = Font.countdown(size: 17, weight: .bold)
+
+    private static let glassVisualOutset: CGFloat = 14
+    private static let contentGap: CGFloat = 12
+
+    static func contentClearance(buttonCount: Int) -> CGFloat {
+        let count = max(buttonCount, 0)
+        let spacingTotal = CGFloat(max(count - 1, 0)) * spacing
+        return CGFloat(count) * (height + glassVisualOutset)
+            + spacingTotal
+            + contentGap
     }
 }
 
