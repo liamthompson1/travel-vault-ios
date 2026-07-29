@@ -22,18 +22,45 @@ enum PublicTravelDateFormatter {
 actor PublicTravelAPI {
     static let shared = PublicTravelAPI()
 
+    typealias FlightTransport = @Sendable (URLRequest) async throws -> (Data, URLResponse)
+
     private let session: URLSession
     private let travellerEndpoint: URL?
     private let travellerAPIKey: String
+    private let flightTransport: FlightTransport
+    private let retryDelays: [Duration]
+    private var cachedFlightSearches: [FlightSearchKey: [PublicFlight]] = [:]
+    private var inFlightSearches: [FlightSearchKey: Task<[PublicFlight], Error>] = [:]
 
     init() {
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 20
         configuration.timeoutIntervalForResource = 25
-        session = URLSession(configuration: configuration)
+        let session = URLSession(configuration: configuration)
+        self.session = session
         travellerEndpoint = (Bundle.main.object(forInfoDictionaryKey: "TRAVELLER_URL") as? String)
             .flatMap(URL.init(string:))
         travellerAPIKey = Bundle.main.object(forInfoDictionaryKey: "TRAVELLER_KEY") as? String ?? ""
+        retryDelays = [.milliseconds(250), .milliseconds(700)]
+        flightTransport = { request in
+            try await session.data(for: request)
+        }
+    }
+
+    init(
+        travellerEndpoint: URL,
+        travellerAPIKey: String,
+        retryDelays: [Duration] = [.milliseconds(250), .milliseconds(700)],
+        flightTransport: @escaping FlightTransport
+    ) {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.timeoutIntervalForRequest = 20
+        configuration.timeoutIntervalForResource = 25
+        session = URLSession(configuration: configuration)
+        self.travellerEndpoint = travellerEndpoint
+        self.travellerAPIKey = travellerAPIKey
+        self.retryDelays = retryDelays
+        self.flightTransport = flightTransport
     }
 
     func searchFlights(
@@ -59,6 +86,26 @@ actor PublicTravelAPI {
             throw PublicTravelAPIError.missingConfiguration
         }
 
+        let departureIata = origin
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+        let arrivalIata = destination?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+        let departureDate = PublicTravelDateFormatter.string(from: departureDate)
+        let searchKey = FlightSearchKey(
+            departureIata: departureIata,
+            arrivalIata: arrivalIata,
+            departureDate: departureDate
+        )
+
+        if let cached = cachedFlightSearches[searchKey] {
+            return cached
+        }
+        if let inFlight = inFlightSearches[searchKey] {
+            return try await inFlight.value
+        }
+
         var request = URLRequest(url: travellerEndpoint)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -67,25 +114,32 @@ actor PublicTravelAPI {
         request.httpBody = try JSONEncoder().encode(FlightSearchGraphQLRequest(
             query: Self.searchFlightsQuery,
             variables: FlightSearchVariables(
-                departureIata: origin.uppercased(),
-                arrivalIata: destination?.uppercased(),
-                departureDate: PublicTravelDateFormatter.string(from: departureDate)
+                departureIata: departureIata,
+                arrivalIata: arrivalIata,
+                departureDate: departureDate
             )
         ))
 
-        let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw PublicTravelAPIError.invalidResponse
+        let transport = flightTransport
+        let retryDelays = retryDelays
+        let search = Task<[PublicFlight], Error> {
+            try await Self.performFlightSearch(
+                request: request,
+                retryDelays: retryDelays,
+                transport: transport
+            )
         }
-        guard (200...299).contains(http.statusCode) else {
-            throw PublicTravelAPIError.httpError(http.statusCode)
-        }
+        inFlightSearches[searchKey] = search
 
-        let graphQL = try JSONDecoder().decode(FlightSearchGraphQLResponse.self, from: data)
-        if let message = graphQL.errors?.first?.message {
-            throw PublicTravelAPIError.graphQLError(message)
+        do {
+            let flights = try await search.value
+            inFlightSearches[searchKey] = nil
+            cachedFlightSearches[searchKey] = flights
+            return flights
+        } catch {
+            inFlightSearches[searchKey] = nil
+            throw error
         }
-        return (graphQL.data?.flights ?? []).map(PublicFlight.init)
     }
 
     func searchDestinations(airport: String, query: String) async -> [PublicDestination] {
@@ -167,6 +221,67 @@ actor PublicTravelAPI {
       }
     }
     """
+
+    private nonisolated static func performFlightSearch(
+        request: URLRequest,
+        retryDelays: [Duration],
+        transport: FlightTransport
+    ) async throws -> [PublicFlight] {
+        for attempt in 0...retryDelays.count {
+            do {
+                let (data, response) = try await transport(request)
+                guard let http = response as? HTTPURLResponse else {
+                    throw PublicTravelAPIError.invalidResponse
+                }
+                guard (200...299).contains(http.statusCode) else {
+                    throw PublicTravelAPIError.httpError(http.statusCode)
+                }
+
+                let graphQL = try JSONDecoder().decode(
+                    FlightSearchGraphQLResponse.self,
+                    from: data
+                )
+                if let message = graphQL.errors?.first?.message {
+                    throw PublicTravelAPIError.graphQLError(message)
+                }
+                return (graphQL.data?.flights ?? []).map(PublicFlight.init)
+            } catch {
+                guard attempt < retryDelays.count, isRetryable(error) else {
+                    throw error
+                }
+                try await Task.sleep(for: retryDelays[attempt])
+            }
+        }
+
+        throw PublicTravelAPIError.invalidResponse
+    }
+
+    private nonisolated static func isRetryable(_ error: Error) -> Bool {
+        if error is CancellationError {
+            return false
+        }
+        if let urlError = error as? URLError {
+            return urlError.code != .cancelled
+        }
+        guard let travelError = error as? PublicTravelAPIError else {
+            return false
+        }
+
+        switch travelError {
+        case .invalidResponse, .graphQLError:
+            return true
+        case .httpError(let status):
+            return status == 408 || status == 429 || (500...599).contains(status)
+        case .invalidURL, .missingConfiguration:
+            return false
+        }
+    }
+}
+
+private struct FlightSearchKey: Hashable, Sendable {
+    let departureIata: String
+    let arrivalIata: String?
+    let departureDate: String
 }
 
 struct PublicFlight: Decodable, Identifiable, Hashable, Sendable {

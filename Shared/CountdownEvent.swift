@@ -10,12 +10,16 @@ struct CountdownEvent: Codable, Hashable, Identifiable, Sendable {
     var theme: EventTheme
     var note: String
     var imageFilename: String?
+    var countdownImageCrop: EventImageCrop?
+    var widgetImageCrop: EventImageCrop?
     var isFeatured: Bool
     var createdAt: Date
     var recurrence: EventRecurrence?
     var travelDetails: TravelDetails?
     var notificationSettings: EventNotificationSettings?
     var holidayExtrasTripID: String?
+    var holidayExtrasAccountEmail: String?
+    var holidayExtrasLinkedAt: Date?
 
     init(
         id: UUID = UUID(),
@@ -27,12 +31,16 @@ struct CountdownEvent: Codable, Hashable, Identifiable, Sendable {
         theme: EventTheme = .ocean,
         note: String = "",
         imageFilename: String? = nil,
+        countdownImageCrop: EventImageCrop? = nil,
+        widgetImageCrop: EventImageCrop? = nil,
         isFeatured: Bool = false,
         createdAt: Date = .now,
         recurrence: EventRecurrence? = nil,
         travelDetails: TravelDetails? = nil,
         notificationSettings: EventNotificationSettings? = nil,
-        holidayExtrasTripID: String? = nil
+        holidayExtrasTripID: String? = nil,
+        holidayExtrasAccountEmail: String? = nil,
+        holidayExtrasLinkedAt: Date? = nil
     ) {
         self.id = id
         self.title = title
@@ -43,12 +51,16 @@ struct CountdownEvent: Codable, Hashable, Identifiable, Sendable {
         self.theme = theme
         self.note = note
         self.imageFilename = imageFilename
+        self.countdownImageCrop = countdownImageCrop
+        self.widgetImageCrop = widgetImageCrop
         self.isFeatured = isFeatured
         self.createdAt = createdAt
         self.recurrence = recurrence
         self.travelDetails = travelDetails
         self.notificationSettings = notificationSettings
         self.holidayExtrasTripID = holidayExtrasTripID
+        self.holidayExtrasAccountEmail = holidayExtrasAccountEmail
+        self.holidayExtrasLinkedAt = holidayExtrasLinkedAt
     }
 
     var repeatsYearly: Bool { category == .birthday || recurrence == .yearly }
@@ -58,42 +70,97 @@ struct CountdownEvent: Codable, Hashable, Identifiable, Sendable {
         guard repeatsYearly else { return endDate }
 
         let nextStart = nextTargetDate(at: now, calendar: calendar)
-        let originalStartYear = calendar.component(.year, from: targetDate)
-        let nextStartYear = calendar.component(.year, from: nextStart)
-        return calendar.date(byAdding: .year, value: nextStartYear - originalStartYear, to: endDate)
+        return resolvedEndDate(for: nextStart, calendar: calendar)
     }
 
     func nextTargetDate(at now: Date = .now, calendar: Calendar = .current) -> Date {
         let resolvedTarget = countdownTargetDate(calendar: calendar)
         guard repeatsYearly else { return resolvedTarget }
 
-        let anchor = calendar.dateComponents(
-            [.month, .day, .hour, .minute, .second],
-            from: resolvedTarget
-        )
         let currentYear = calendar.component(.year, from: now)
 
         for year in currentYear...(currentYear + 12) {
-            var components = DateComponents()
-            components.calendar = calendar
-            components.timeZone = calendar.timeZone
-            components.year = year
-            components.month = anchor.month
-            components.day = anchor.day
-            components.hour = anchor.hour
-            components.minute = anchor.minute
-            components.second = anchor.second
-
-            guard let candidate = calendar.date(from: components) else { continue }
-            let resolved = calendar.dateComponents([.year, .month, .day], from: candidate)
-            guard resolved.year == year,
-                  resolved.month == anchor.month,
-                  resolved.day == anchor.day,
+            guard let candidate = yearlyTargetDate(in: year, calendar: calendar),
                   candidate >= now else { continue }
             return candidate
         }
 
         return resolvedTarget
+    }
+
+    func lifecycleState(
+        at now: Date = .now,
+        calendar: Calendar = .current
+    ) -> CountdownLifecycleState {
+        if repeatsYearly {
+            let currentYear = calendar.component(.year, from: now)
+            guard let occurrence = yearlyTargetDate(in: currentYear, calendar: calendar),
+                  occurrence <= now else {
+                return .upcoming
+            }
+
+            if category == .holiday,
+               let endBoundary = holidayEndBoundary(
+                   for: occurrence,
+                   calendar: calendar
+               ) {
+                if now < endBoundary {
+                    return .onHoliday
+                }
+
+                if let welcomeHomeBoundary = calendar.date(
+                    byAdding: .day,
+                    value: 1,
+                    to: endBoundary
+                ), now < welcomeHomeBoundary {
+                    return .welcomeHome
+                }
+            }
+
+            return calendar.isDate(occurrence, inSameDayAs: now)
+                ? .happening
+                : .upcoming
+        }
+
+        let target = countdownTargetDate(calendar: calendar)
+        guard target <= now else { return .upcoming }
+
+        if category == .holiday,
+           let endBoundary = holidayEndBoundary(
+                for: target,
+                calendar: calendar
+           ) {
+            return now < endBoundary ? .onHoliday : .welcomeHome
+        }
+
+        return calendar.isDate(target, inSameDayAs: now)
+            ? .happening
+            : .completed
+    }
+
+    func celebrationTargetDate(
+        at now: Date = .now,
+        calendar: Calendar = .current
+    ) -> Date? {
+        let target: Date
+        if repeatsYearly {
+            let currentYear = calendar.component(.year, from: now)
+            guard let occurrence = yearlyTargetDate(
+                in: currentYear,
+                calendar: calendar
+            ) else {
+                return nil
+            }
+            target = occurrence
+        } else {
+            target = countdownTargetDate(calendar: calendar)
+        }
+
+        guard target <= now,
+              calendar.isDate(target, inSameDayAs: now) else {
+            return nil
+        }
+        return target
     }
 
     private func countdownTargetDate(calendar: Calendar) -> Date {
@@ -107,6 +174,68 @@ struct CountdownEvent: Codable, Hashable, Identifiable, Sendable {
         components.minute = 0
         components.second = 0
         return calendar.date(from: components) ?? targetDate
+    }
+
+    private func yearlyTargetDate(
+        in year: Int,
+        calendar: Calendar
+    ) -> Date? {
+        let anchor = calendar.dateComponents(
+            [.month, .day, .hour, .minute, .second],
+            from: countdownTargetDate(calendar: calendar)
+        )
+
+        var components = DateComponents()
+        components.calendar = calendar
+        components.timeZone = calendar.timeZone
+        components.year = year
+        components.month = anchor.month
+        components.day = anchor.day
+        components.hour = anchor.hour
+        components.minute = anchor.minute
+        components.second = anchor.second
+
+        guard let candidate = calendar.date(from: components) else { return nil }
+        let resolved = calendar.dateComponents([.year, .month, .day], from: candidate)
+        guard resolved.year == year,
+              resolved.month == anchor.month,
+              resolved.day == anchor.day else {
+            return nil
+        }
+        return candidate
+    }
+
+    private func resolvedEndDate(
+        for targetOccurrence: Date,
+        calendar: Calendar
+    ) -> Date? {
+        guard let endDate else { return nil }
+        guard repeatsYearly else { return endDate }
+
+        let originalStartYear = calendar.component(.year, from: targetDate)
+        let occurrenceYear = calendar.component(.year, from: targetOccurrence)
+        return calendar.date(
+            byAdding: .year,
+            value: occurrenceYear - originalStartYear,
+            to: endDate
+        )
+    }
+
+    private func holidayEndBoundary(
+        for targetOccurrence: Date,
+        calendar: Calendar
+    ) -> Date? {
+        guard let endDate = resolvedEndDate(
+            for: targetOccurrence,
+            calendar: calendar
+        ) else {
+            return nil
+        }
+        return calendar.date(
+            byAdding: .day,
+            value: 1,
+            to: calendar.startOfDay(for: endDate)
+        )
     }
 
     func daysRemaining(at now: Date = .now, calendar: Calendar = .current) -> Int {
@@ -123,13 +252,29 @@ struct CountdownEvent: Codable, Hashable, Identifiable, Sendable {
 
     func isPast(at now: Date = .now, calendar: Calendar = .current) -> Bool {
         guard !repeatsYearly else { return false }
-        let target = nextTargetDate(at: now, calendar: calendar)
-        return target < now && !calendar.isDate(target, inSameDayAs: now)
+        switch lifecycleState(at: now, calendar: calendar) {
+        case .welcomeHome, .completed:
+            return true
+        case .upcoming, .happening, .onHoliday:
+            return false
+        }
     }
 
     func statusText(at now: Date = .now, calendar: Calendar = .current) -> String {
+        switch lifecycleState(at: now, calendar: calendar) {
+        case .onHoliday:
+            return "On holiday now"
+        case .welcomeHome:
+            return "Welcome home"
+        case .happening:
+            return "It’s time!"
+        case .completed:
+            return "Event passed"
+        case .upcoming:
+            break
+        }
+
         let days = daysRemaining(at: now, calendar: calendar)
-        if days < 0 { return "Event passed" }
         if days == 0 { return "Today" }
         if days == 1 { return "Tomorrow" }
         return "\(days) days to go"
@@ -138,6 +283,14 @@ struct CountdownEvent: Codable, Hashable, Identifiable, Sendable {
     var deepLink: URL {
         URL(string: "holidaycountdown://event/\(id.uuidString)")!
     }
+}
+
+enum CountdownLifecycleState: Equatable, Sendable {
+    case upcoming
+    case happening
+    case onHoliday
+    case welcomeHome
+    case completed
 }
 
 struct CountdownComponents: Equatable, Sendable {

@@ -16,17 +16,30 @@ struct EventDetailView: View {
                     }
                     .padding(.bottom, 40)
                 }
+                .trackCountdownScroll(screen: "event-detail")
                 .navigationTitle(event.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button { showsShare = true } label: {
+                        Button {
+                            CountdownAnalytics.trackClick(
+                                "countdown_share_opened",
+                                value: event.category.rawValue
+                            )
+                            showsShare = true
+                        } label: {
                             Image(systemName: "square.and.arrow.up")
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
                         .accessibilityLabel("Share countdown")
-                        Button { showsEditor = true } label: {
+                        Button {
+                            CountdownAnalytics.trackClick(
+                                "countdown_edit_opened",
+                                value: event.category.rawValue
+                            )
+                            showsEditor = true
+                        } label: {
                             Image(systemName: "pencil")
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
@@ -39,6 +52,9 @@ struct EventDetailView: View {
                 }
                 .sheet(isPresented: $showsShare) {
                     SharePreviewView(event: event, imageData: store.imageData(for: event))
+                }
+                .onAppear {
+                    CountdownAnalytics.trackCountdownViewed(event)
                 }
             } else {
                 ContentUnavailableView("Countdown not found", systemImage: "calendar.badge.exclamationmark")
@@ -103,6 +119,10 @@ struct EventDetailView: View {
             }
 
             Button {
+                CountdownAnalytics.trackClick(
+                    "main_countdown_selected",
+                    value: event.category.rawValue
+                )
                 store.setFeatured(event)
             } label: {
                 Label(event.isFeatured ? "Main countdown" : "Make main countdown", systemImage: event.isFeatured ? "star.fill" : "star")

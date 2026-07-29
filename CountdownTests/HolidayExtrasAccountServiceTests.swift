@@ -295,6 +295,42 @@ final class HolidayExtrasAccountServiceTests: XCTestCase {
         XCTAssertEqual(tripID, "existing-trip")
     }
 
+    func testCreatesAuthenticatedMobileAppLinkForExactTrip() async throws {
+        let recorder = RequestRecorder()
+        let service = HolidayExtrasAccountService(
+            endpoint: endpoint,
+            apiKey: "test-key"
+        ) { [endpoint] request in
+            recorder.append(request)
+            let body = #"{"data":{"mobileAppDeepLink":"https://app.holidayextras.com/open-trip"}}"#
+            return (Data(body.utf8), Self.httpResponse(url: endpoint))
+        }
+
+        let url = try await service.mobileAppDeepLink(
+            forTripID: "trip-123",
+            idToken: "firebase-id-token"
+        )
+
+        XCTAssertEqual(url.absoluteString, "https://app.holidayextras.com/open-trip")
+        let request = try XCTUnwrap(recorder.values.last)
+        XCTAssertEqual(
+            request.value(forHTTPHeaderField: "Authorization"),
+            "Bearer firebase-id-token"
+        )
+
+        let json = try XCTUnwrap(
+            try JSONSerialization.jsonObject(with: request.httpBody ?? Data())
+                as? [String: Any]
+        )
+        let variables = try XCTUnwrap(json["variables"] as? [String: Any])
+        XCTAssertEqual(variables["tripID"] as? String, "trip-123")
+        XCTAssertFalse((variables["launchID"] as? String ?? "").isEmpty)
+
+        let query = try XCTUnwrap(json["query"] as? String)
+        XCTAssertTrue(query.contains("navigateToTripWithId: $tripID"))
+        XCTAssertTrue(query.contains(#"campaign: "countdown_app""#))
+    }
+
     private func makeService(response body: String) -> HolidayExtrasAccountService {
         HolidayExtrasAccountService(
             endpoint: endpoint,

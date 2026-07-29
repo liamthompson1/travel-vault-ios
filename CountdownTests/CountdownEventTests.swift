@@ -45,15 +45,16 @@ final class CountdownEventTests: XCTestCase {
     func testTodayAndTomorrowLabels() throws {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
-        let today = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-07-20T12:00:00Z"))
+        let now = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-07-20T09:00:00Z"))
+        let today = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-07-20T00:00:00Z"))
         let tomorrow = try XCTUnwrap(ISO8601DateFormatter().date(from: "2026-07-21T00:00:00Z"))
 
         XCTAssertEqual(
-            CountdownEvent(title: "Today", targetDate: today).statusText(at: today, calendar: calendar),
+            CountdownEvent(title: "Today", targetDate: today).statusText(at: now, calendar: calendar),
             "Today"
         )
         XCTAssertEqual(
-            CountdownEvent(title: "Tomorrow", targetDate: tomorrow).statusText(at: today, calendar: calendar),
+            CountdownEvent(title: "Tomorrow", targetDate: tomorrow).statusText(at: now, calendar: calendar),
             "Tomorrow"
         )
     }
@@ -79,6 +80,144 @@ final class CountdownEventTests: XCTestCase {
         XCTAssertFalse(
             CountdownEvent(title: "Today", targetDate: target)
                 .isPast(at: now, calendar: calendar)
+        )
+    }
+
+    func testHolidayBecomesActiveWhenCountdownReachesZero() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let departure = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-20T00:00:00Z")
+        )
+        let returnDate = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-27T00:00:00Z")
+        )
+        let beforeMidday = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-20T11:59:59Z")
+        )
+        let midday = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-20T12:00:00Z")
+        )
+        let event = CountdownEvent(
+            title: "Summer holiday",
+            targetDate: departure,
+            endDate: returnDate,
+            category: .holiday
+        )
+
+        XCTAssertEqual(
+            event.lifecycleState(at: beforeMidday, calendar: calendar),
+            .upcoming
+        )
+        XCTAssertEqual(
+            event.lifecycleState(at: midday, calendar: calendar),
+            .onHoliday
+        )
+        XCTAssertEqual(
+            event.statusText(at: midday, calendar: calendar),
+            "On holiday now"
+        )
+        XCTAssertFalse(event.isPast(at: midday, calendar: calendar))
+    }
+
+    func testHolidayStaysActiveForWholeReturnDayThenWelcomesHome() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let departure = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-20T00:00:00Z")
+        )
+        let returnDate = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-27T00:00:00Z")
+        )
+        let lateOnReturnDay = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-27T23:59:59Z")
+        )
+        let nextDay = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-28T00:00:00Z")
+        )
+        let event = CountdownEvent(
+            title: "Summer holiday",
+            targetDate: departure,
+            endDate: returnDate,
+            category: .holiday
+        )
+
+        XCTAssertEqual(
+            event.lifecycleState(at: lateOnReturnDay, calendar: calendar),
+            .onHoliday
+        )
+        XCTAssertFalse(event.isPast(at: lateOnReturnDay, calendar: calendar))
+        XCTAssertEqual(
+            event.lifecycleState(at: nextDay, calendar: calendar),
+            .welcomeHome
+        )
+        XCTAssertEqual(
+            event.statusText(at: nextDay, calendar: calendar),
+            "Welcome home"
+        )
+        XCTAssertTrue(event.isPast(at: nextDay, calendar: calendar))
+    }
+
+    func testHolidayWithoutReturnDateUsesNormalCompletionRules() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let departure = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-20T00:00:00Z")
+        )
+        let departureAfternoon = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-20T14:00:00Z")
+        )
+        let followingDay = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-21T09:00:00Z")
+        )
+        let event = CountdownEvent(
+            title: "Mystery trip",
+            targetDate: departure,
+            category: .holiday
+        )
+
+        XCTAssertEqual(
+            event.lifecycleState(at: departureAfternoon, calendar: calendar),
+            .happening
+        )
+        XCTAssertEqual(
+            event.lifecycleState(at: followingDay, calendar: calendar),
+            .completed
+        )
+        XCTAssertTrue(event.isPast(at: followingDay, calendar: calendar))
+    }
+
+    func testCelebrationIsAvailableOnlyAfterZeroOnTargetDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(secondsFromGMT: 0))
+        let target = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-20T18:30:00Z")
+        )
+        let before = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-20T18:29:59Z")
+        )
+        let after = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-20T18:30:01Z")
+        )
+        let tomorrow = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-21T08:00:00Z")
+        )
+        let event = CountdownEvent(
+            title: "Festival",
+            targetDate: target,
+            includesTime: true,
+            category: .festival
+        )
+
+        XCTAssertNil(
+            event.celebrationTargetDate(at: before, calendar: calendar)
+        )
+        XCTAssertEqual(
+            event.celebrationTargetDate(at: after, calendar: calendar),
+            target
+        )
+        XCTAssertNil(
+            event.celebrationTargetDate(at: tomorrow, calendar: calendar)
         )
     }
 

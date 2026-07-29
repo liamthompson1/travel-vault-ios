@@ -19,6 +19,9 @@ configFiles:
   Debug-Staging: CountdownApp/Config/Staging.xcconfig
   Debug-Prod: CountdownApp/Config/Prod.xcconfig
   Release: CountdownApp/Config/Prod.xcconfig
+packages:
+  HEHAAnalytics:
+    path: Packages/HEHAAnalytics
 targets:
   Countdown:
     type: application
@@ -29,6 +32,7 @@ targets:
           - Config/**
           - DesignAssets/**
       - path: Shared
+      - path: CountdownWidget/CountdownWidgetView.swift
     info:
       path: CountdownApp/Info.plist
       properties:
@@ -39,6 +43,7 @@ targets:
         TRAVELLER_KEY: "$(TRAVELLER_KEY)"
         TRAVELLER_URL: "$(TRAVELLER_URL)"
         FIREBASE_API_KEY: "$(FIREBASE_API_KEY)"
+        ANALYTICS_ENVIRONMENT: "$(ANALYTICS_ENVIRONMENT)"
         UILaunchScreen: {}
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -64,8 +69,16 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
+      configs:
+        Debug-Staging:
+          ANALYTICS_ENVIRONMENT: production
+        Debug-Prod:
+          ANALYTICS_ENVIRONMENT: production
+        Release:
+          ANALYTICS_ENVIRONMENT: production
     dependencies:
       - target: CountdownWidget
+      - package: HEHAAnalytics
 
   CountdownWidget:
     type: app-extension

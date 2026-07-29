@@ -35,7 +35,9 @@ struct CountdownEventQuery: EntityQuery {
     func defaultResult() async -> CountdownEventEntity? {
         let events = SharedEventStorage.shared.loadEvents()
         let event = events.first(where: \.isFeatured)
-            ?? events.filter { $0.daysRemaining() >= 0 }.min(by: { $0.nextTargetDate() < $1.nextTargetDate() })
+            ?? events.filter { !$0.isPast() }.min(by: {
+                $0.nextTargetDate() < $1.nextTargetDate()
+            })
             ?? events.first
         return event.map { CountdownEventEntity(id: $0.id, title: $0.title) }
     }
@@ -119,7 +121,9 @@ struct CountdownTimelineProvider: AppIntentTimelineProvider {
             return selected
         }
         return events.first(where: \.isFeatured)
-            ?? events.filter { $0.daysRemaining() >= 0 }.min(by: { $0.nextTargetDate() < $1.nextTargetDate() })
+            ?? events.filter { !$0.isPast() }.min(by: {
+                $0.nextTargetDate() < $1.nextTargetDate()
+            })
             ?? events.first
     }
 }

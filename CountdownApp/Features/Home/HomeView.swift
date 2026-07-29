@@ -3,8 +3,12 @@ import SwiftUI
 
 struct HomeView: View {
     @Environment(EventStore.self) private var store
+    @Environment(WidgetInstallationMonitor.self) private var widgetInstallation
+    @AppStorage("widgetPromotionHasBeenPresented") private var widgetPromotionHasBeenPresented = false
     let onOpenCountdown: (CountdownEvent) -> Void
     @State private var showsWizard = false
+    @State private var showsWidgetPromotion = false
+    @State private var eventIDsBeforeWizard = Set<UUID>()
 
     private var homeCountdowns: [CountdownEvent] {
         store.sortedEvents.filter { !$0.isPast() }
@@ -26,7 +30,7 @@ struct HomeView: View {
                     PinyataToolbarLogo()
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { showsWizard = true } label: {
+                    Button { presentWizard(source: "toolbar") } label: {
                         Label("New countdown", systemImage: "plus")
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
@@ -34,8 +38,13 @@ struct HomeView: View {
                 }
             }
         }
-        .sheet(isPresented: $showsWizard) {
+        .sheet(isPresented: $showsWizard, onDismiss: handleWizardDismissal) {
             NewCountdownWizard()
+        }
+        .sheet(isPresented: $showsWidgetPromotion) {
+            if let event = widgetPromotionEvent {
+                WidgetPromotionSheet(event: event)
+            }
         }
     }
 
@@ -57,6 +66,13 @@ struct HomeView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
 
+                    if shouldShowWidgetPromotion {
+                        WidgetPromotionCard {
+                            widgetPromotionHasBeenPresented = true
+                            showsWidgetPromotion = true
+                        }
+                    }
+
                     TimelineView(.periodic(from: .now, by: 60)) { context in
                         LazyVGrid(
                             columns: [
@@ -67,6 +83,10 @@ struct HomeView: View {
                         ) {
                             ForEach(homeCountdowns) { event in
                                 Button {
+                                    CountdownAnalytics.trackClick(
+                                        "home_countdown_opened",
+                                        value: event.category.rawValue
+                                    )
                                     onOpenCountdown(event)
                                 } label: {
                                     CountdownGridCard(
@@ -77,9 +97,15 @@ struct HomeView: View {
                                 }
                                 .buttonStyle(.plain)
                             }
+
+                            Button {
+                                presentWizard(source: "ghost-card")
+                            } label: {
+                                CreateCountdownGridCard()
+                            }
+                            .buttonStyle(.plain)
                         }
                     }
-
                 }
                 // Match the navigation bar's 16pt leading margin so the
                 // title, supporting copy and card grid share one vertical axis.
@@ -88,6 +114,7 @@ struct HomeView: View {
                 .padding(.bottom, 110)
             }
             .scrollIndicators(.hidden)
+            .trackCountdownScroll(screen: "home")
         }
         .toolbarBackgroundVisibility(.hidden, for: .navigationBar)
     }
@@ -102,7 +129,7 @@ struct HomeView: View {
             } description: {
                 Text("Create a holiday countdown or add any date that matters.")
             } actions: {
-                Button { showsWizard = true } label: {
+                Button { presentWizard(source: "empty-state") } label: {
                     Text("Create countdown")
                         .fullWidthTapTarget()
                 }
@@ -123,6 +150,51 @@ struct HomeView: View {
             .accessibilityAddTraits(.isHeader)
             .accessibilityIdentifier("home-page-title")
             .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var widgetPromotionEvent: CountdownEvent? {
+        if let id = store.recentlyCreatedEventID,
+           let event = store.event(id: id),
+           !event.isPast() {
+            return event
+        }
+        return store.primaryEvent ?? homeCountdowns.first
+    }
+
+    private var shouldShowWidgetPromotion: Bool {
+        widgetInstallation.hasChecked
+            && !widgetInstallation.hasHomeScreenWidget
+            && widgetPromotionEvent != nil
+    }
+
+    private func handleWizardDismissal() {
+        Task { @MainActor in
+            await widgetInstallation.refresh()
+            let currentEventIDs = Set(store.events.map(\.id))
+            let createdCountdown = !currentEventIDs
+                .subtracting(eventIDsBeforeWizard)
+                .isEmpty
+
+            if !createdCountdown {
+                CountdownAnalytics.trackPage(.home)
+            }
+
+            guard createdCountdown,
+                  !widgetPromotionHasBeenPresented,
+                  !widgetInstallation.hasHomeScreenWidget else { return }
+
+            widgetPromotionHasBeenPresented = true
+            showsWidgetPromotion = true
+        }
+    }
+
+    private func presentWizard(source: String) {
+        CountdownAnalytics.trackClick(
+            "new_countdown_opened",
+            value: source
+        )
+        eventIDsBeforeWizard = Set(store.events.map(\.id))
+        showsWizard = true
     }
 }
 
@@ -152,12 +224,48 @@ struct CountdownGridBackdrop: View {
     }
 }
 
+private struct CreateCountdownGridCard: View {
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "plus")
+                .font(.system(size: 24, weight: .semibold))
+                .frame(width: 56, height: 56)
+                .background(Color.primary.opacity(0.07), in: .circle)
+
+            VStack(spacing: 6) {
+                Text("New countdown")
+                    .font(.countdown(.headline, weight: .bold))
+
+                Text("Add something to look forward to")
+                    .font(.countdown(.caption))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(2)
+            }
+        }
+        .foregroundStyle(.primary)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(height: 280)
+        .background(Color.primary.opacity(0.025), in: .rect(cornerRadius: 24))
+        .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .glassEffect(.clear.interactive(), in: .rect(cornerRadius: 24))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("New countdown")
+        .accessibilityHint("Creates a new countdown")
+        .accessibilityIdentifier("create-countdown-card")
+    }
+}
+
 private struct CountdownGridCard: View {
     let event: CountdownEvent
     let imageData: Data?
     let now: Date
 
     private var days: Int { event.daysRemaining(at: now) }
+    private var lifecycleState: CountdownLifecycleState {
+        event.lifecycleState(at: now)
+    }
 
     var body: some View {
         ZStack {
@@ -245,33 +353,54 @@ private struct CountdownGridCard: View {
 
     @ViewBuilder
     private var countdownStatus: some View {
-        if days < 0 {
+        switch lifecycleState {
+        case .onHoliday:
+            Label("On holiday now", systemImage: "sun.horizon.fill")
+                .font(.countdown(.title3, weight: .bold))
+                .foregroundStyle(.white)
+        case .welcomeHome:
+            Label("Welcome home", systemImage: "house.fill")
+                .font(.countdown(.title3, weight: .bold))
+                .foregroundStyle(.white)
+        case .happening:
+            Label("It’s time!", systemImage: "party.popper.fill")
+                .font(.countdown(.title3, weight: .bold))
+                .foregroundStyle(.white)
+        case .completed:
             Text("Passed")
                 .font(.countdown(.title2, weight: .bold))
                 .foregroundStyle(.white.opacity(0.8))
-        } else if days == 0 {
-            Text("Today")
-                .font(.countdown(.title2, weight: .bold))
+        case .upcoming:
+            if days == 0 {
+                Text("Today")
+                    .font(.countdown(.title2, weight: .bold))
+                    .foregroundStyle(.white)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 5) {
+                    Text("\(days)")
+                        .font(.countdown(size: 42, weight: .bold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText(countsDown: true))
+                    Text(days == 1 ? "day to go" : "days to go")
+                        .font(.countdown(.caption, weight: .semibold))
+                        .foregroundStyle(.white.opacity(0.74))
+                        .lineLimit(2)
+                }
                 .foregroundStyle(.white)
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                Text("\(days)")
-                    .font(.countdown(size: 42, weight: .bold))
-                    .monospacedDigit()
-                    .contentTransition(.numericText(countsDown: true))
-                Text(days == 1 ? "day to go" : "days to go")
-                    .font(.countdown(.caption, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.74))
-                    .lineLimit(2)
             }
-            .foregroundStyle(.white)
         }
     }
 
     private var accessibilityStatus: String {
-        if days < 0 { return "passed" }
-        if days == 0 { return "today" }
-        return "\(days) \(days == 1 ? "day" : "days") to go"
+        switch lifecycleState {
+        case .onHoliday: return "On holiday now"
+        case .welcomeHome: return "Welcome home"
+        case .happening: return "It’s time"
+        case .completed: return "passed"
+        case .upcoming:
+            if days == 0 { return "today" }
+            return "\(days) \(days == 1 ? "day" : "days") to go"
+        }
     }
 }
 
@@ -283,9 +412,10 @@ private struct CountdownGridCardBackdrop: View {
         GeometryReader { proxy in
             Group {
                 if let imageData, let image = UIImage(data: imageData) {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFill()
+                    CroppedEventImage(
+                        image: image,
+                        crop: event.countdownImageCrop ?? .centered
+                    )
                 } else {
                     LinearGradient(
                         colors: event.theme.colors,
@@ -302,23 +432,38 @@ private struct CountdownGridCardBackdrop: View {
 
 struct CountdownExperienceView: View {
     @Environment(EventStore.self) private var store
+    @Environment(CountdownCelebrationController.self) private var celebrationController
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
+    @AppStorage("holidayExtrasAccountEmail") private var savedHolidayExtrasEmail = ""
     let eventID: UUID
     let showsEditButton: Bool
     let showsBackdrop: Bool
+    let isActive: Bool
+    let analyticsScreen: CountdownAnalytics.Screen
     @State private var editingEvent: CountdownEvent?
     @State private var sharingEvent: CountdownEvent?
     @State private var selectedPhoto: PhotosPickerItem?
+    @State private var photoCropRequest: PhotoCropRequest?
     @State private var photoErrorMessage: String?
+    @State private var holidayExtrasConnectionEvent: CountdownEvent?
+    @State private var isOpeningHolidayExtras = false
+    @State private var holidayExtrasErrorMessage: String?
+    @State private var didForceCelebration = false
+    @State private var birthdaySmashEvent: CountdownEvent?
 
     init(
         eventID: UUID,
         showsEditButton: Bool = true,
-        showsBackdrop: Bool = true
+        showsBackdrop: Bool = true,
+        isActive: Bool = true,
+        analyticsScreen: CountdownAnalytics.Screen = .countdown
     ) {
         self.eventID = eventID
         self.showsEditButton = showsEditButton
         self.showsBackdrop = showsBackdrop
+        self.isActive = isActive
+        self.analyticsScreen = analyticsScreen
     }
 
     var body: some View {
@@ -337,31 +482,154 @@ struct CountdownExperienceView: View {
         .sheet(item: $editingEvent) { event in
             EventEditorView(event: event, existingImageData: store.imageData(for: event))
         }
+        .onChange(of: editingEvent) { oldValue, newValue in
+            if oldValue != nil, newValue == nil {
+                CountdownAnalytics.trackPage(analyticsScreen)
+            }
+        }
         .sheet(item: $sharingEvent) { event in
             SharePreviewView(event: event, imageData: store.imageData(for: event))
+        }
+        .onChange(of: sharingEvent) { oldValue, newValue in
+            if oldValue != nil, newValue == nil {
+                CountdownAnalytics.trackPage(analyticsScreen)
+            }
+        }
+        .fullScreenCover(item: $birthdaySmashEvent) { event in
+            BirthdayPinyataSmashView(
+                event: event,
+                imageData: store.imageData(for: event)
+            ) {
+                birthdaySmashEvent = nil
+            }
+        }
+        .sheet(item: $holidayExtrasConnectionEvent) { event in
+            let purpose = event.holidayExtrasTripID == nil
+                ? HolidayExtrasAccountPurpose.linkTrip
+                : .openTrip
+
+            HolidayExtrasAccountConnectionSheet(
+                event: event,
+                purpose: purpose
+            ) { email, idToken in
+                if event.holidayExtrasTripID == nil {
+                    let tripID: String
+                    do {
+                        tripID = try await HolidayExtrasAccountService.shared.createTrip(
+                            for: event,
+                            idToken: idToken
+                        )
+                    } catch {
+                        CountdownAnalytics.trackError(
+                            code: "trip-create-failed",
+                            component: "holiday-extras",
+                            supplier: "traveller-api"
+                        )
+                        throw error
+                    }
+                    var linkedEvent = event
+                    linkedEvent.holidayExtrasTripID = tripID
+                    linkedEvent.holidayExtrasAccountEmail = email
+                    linkedEvent.holidayExtrasLinkedAt = .now
+                    try store.save(linkedEvent)
+                    CountdownAnalytics.trackHolidayExtrasLinked(
+                        email: email,
+                        tripID: tripID
+                    )
+                } else {
+                    await openHolidayExtrasTrip(event, idToken: idToken)
+                }
+            }
+        }
+        .onChange(of: holidayExtrasConnectionEvent) { oldValue, newValue in
+            if oldValue != nil, newValue == nil {
+                CountdownAnalytics.trackPage(analyticsScreen)
+            }
+        }
+        .fullScreenCover(item: $photoCropRequest) { request in
+            PhotoCropFlow(
+                imageData: request.imageData,
+                title: request.title,
+                initialCountdownCrop: request.initialCountdownCrop,
+                initialWidgetCrop: request.initialWidgetCrop
+            ) { countdownCrop, widgetCrop in
+                guard var event = store.event(id: eventID) else { return }
+                event.countdownImageCrop = countdownCrop
+                event.widgetImageCrop = widgetCrop
+
+                do {
+                    try store.save(event, newImageData: request.imageData)
+                    CountdownAnalytics.trackAutomatic(
+                        "photo_crop_saved",
+                        value: "countdown"
+                    )
+                    photoCropRequest = nil
+                } catch {
+                    CountdownAnalytics.trackError(
+                        code: "photo-save-failed",
+                        component: "photo"
+                    )
+                    photoErrorMessage = error.localizedDescription
+                }
+            }
+        }
+        .onChange(of: photoCropRequest) { oldValue, newValue in
+            if oldValue != nil, newValue == nil {
+                CountdownAnalytics.trackPage(analyticsScreen)
+            }
         }
         .task(id: selectedPhoto) {
             guard let selectedPhoto else { return }
             defer { self.selectedPhoto = nil }
 
-            do {
-                guard let data = try await selectedPhoto.loadTransferable(type: Data.self),
-                      let event = store.event(id: eventID) else {
-                    photoErrorMessage = "That photo couldn’t be loaded. Please choose another one."
-                    return
-                }
-                try store.save(event, newImageData: data)
-            } catch {
-                photoErrorMessage = error.localizedDescription
+            guard let data = try? await selectedPhoto.loadTransferable(type: Data.self),
+                  UIImage(data: data) != nil,
+                  let event = store.event(id: eventID) else {
+                CountdownAnalytics.trackError(
+                    code: "photo-load-failed",
+                    component: "photo"
+                )
+                photoErrorMessage = "That photo couldn’t be loaded. Please choose another one."
+                return
             }
+
+            CountdownAnalytics.trackAutomatic(
+                "photo_loaded",
+                value: "countdown"
+            )
+            photoCropRequest = PhotoCropRequest(
+                imageData: data,
+                title: event.title,
+                initialCountdownCrop: .centered,
+                initialWidgetCrop: .centered,
+                replacesImage: true
+            )
         }
         .alert("Couldn’t add photo", isPresented: Binding(
             get: { photoErrorMessage != nil },
             set: { if !$0 { photoErrorMessage = nil } }
         )) {
-            Button("OK") { photoErrorMessage = nil }
+            Button("OK") {
+                CountdownAnalytics.trackClick(
+                    "photo_error_acknowledged"
+                )
+                photoErrorMessage = nil
+            }
         } message: {
             Text(photoErrorMessage ?? "Please try again.")
+        }
+        .alert("Couldn’t open Holiday Extras", isPresented: Binding(
+            get: { holidayExtrasErrorMessage != nil },
+            set: { if !$0 { holidayExtrasErrorMessage = nil } }
+        )) {
+            Button("OK") {
+                CountdownAnalytics.trackClick(
+                    "holiday_extras_error_acknowledged"
+                )
+                holidayExtrasErrorMessage = nil
+            }
+        } message: {
+            Text(holidayExtrasErrorMessage ?? "Please try again.")
         }
         .onChange(of: store.events) { _, events in
             guard !events.contains(where: { $0.id == eventID }) else { return }
@@ -378,6 +646,11 @@ struct CountdownExperienceView: View {
             let shareBottomInset: CGFloat = geometry.size.height < 700 ? 44 : 50
             let imageData = store.imageData(for: event)
             let needsPhoto = imageData == nil
+            let actionButtonCount = 1
+                + (event.category == .holiday ? 1 : 0)
+                + (needsPhoto ? 1 : 0)
+            let actionContentClearance = CountdownActionButtonMetrics
+                .contentClearance(buttonCount: actionButtonCount)
 
             ZStack(alignment: .bottom) {
                 VStack(spacing: 0) {
@@ -391,6 +664,7 @@ struct CountdownExperienceView: View {
                             .multilineTextAlignment(.center)
                             .lineLimit(4)
                             .minimumScaleFactor(0.62)
+                            .accessibilityIdentifier("countdown-event-title")
 
                         CountdownPanel(event: event)
                     }
@@ -419,26 +693,46 @@ struct CountdownExperienceView: View {
                         }
                     }
                     .frame(width: contentWidth)
-                    .padding(.bottom, shareBottomInset + (needsPhoto ? 168 : 110))
+                    .padding(
+                        .bottom,
+                        shareBottomInset + actionContentClearance
+                    )
                 }
 
-                VStack(spacing: 10) {
+                VStack(spacing: CountdownActionButtonMetrics.spacing) {
+                    if event.category == .holiday {
+                        HolidayExtrasTripActionButton(
+                            isLinked: event.holidayExtrasTripID != nil,
+                            isWorking: isOpeningHolidayExtras
+                        ) {
+                            handleHolidayExtrasAction(for: event)
+                        }
+                    }
+
                     if needsPhoto {
                         PhotosPicker(selection: $selectedPhoto, matching: .images) {
-                            Label("Add a photo", systemImage: "photo.badge.plus")
-                                .font(.countdown(.body, weight: .semibold))
-                                .frame(maxWidth: .infinity, minHeight: 48)
-                                .contentShape(Rectangle())
+                            AddPhotoButtonLabel()
                         }
+                        .simultaneousGesture(TapGesture().onEnded {
+                            CountdownAnalytics.trackClick(
+                                "countdown_photo_picker_opened",
+                                value: event.category.rawValue
+                            )
+                        })
                         .buttonStyle(.glass)
                         .contentShape(Rectangle())
+                        .accessibilityLabel("Add a photo")
                         .accessibilityIdentifier("countdown-add-photo-button")
                     }
 
-                    Button { sharingEvent = event } label: {
-                        Label("Share countdown", systemImage: "square.and.arrow.up")
-                            .font(.countdown(.headline, weight: .bold))
-                            .fullWidthTapTarget(minHeight: 48)
+                    Button {
+                        CountdownAnalytics.trackClick(
+                            "countdown_share_opened",
+                            value: event.category.rawValue
+                        )
+                        sharingEvent = event
+                    } label: {
+                        SocialShareButtonLabel()
                     }
                     .buttonStyle(.glassProminent)
                     .contentShape(Rectangle())
@@ -449,6 +743,9 @@ struct CountdownExperienceView: View {
                 .padding(.bottom, shareBottomInset)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
+            .overlay {
+                celebrationMonitor(for: event)
+            }
         }
         .background {
             if showsBackdrop {
@@ -459,7 +756,13 @@ struct CountdownExperienceView: View {
         .toolbar {
             if showsEditButton {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { editingEvent = event } label: {
+                    Button {
+                        CountdownAnalytics.trackClick(
+                            "countdown_edit_opened",
+                            value: event.category.rawValue
+                        )
+                        editingEvent = event
+                    } label: {
                         Image(systemName: "pencil")
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
@@ -468,6 +771,96 @@ struct CountdownExperienceView: View {
                 }
             }
         }
+    }
+
+    private func celebrationMonitor(
+        for event: CountdownEvent
+    ) -> some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            Color.clear
+                .frame(width: 1, height: 1)
+                .onChange(
+                    of: event.celebrationTargetDate(at: context.date),
+                    initial: true
+                ) { _, target in
+                    guard target != nil, isActive else { return }
+                    if forcesDebugBirthdaySmash {
+                        beginForcedBirthdaySmash(for: event)
+                        return
+                    }
+                    beginCelebration(for: event, at: context.date)
+                }
+                .onChange(of: isActive, initial: true) { _, active in
+                    guard active else { return }
+                    if forcesDebugBirthdaySmash {
+                        beginForcedBirthdaySmash(for: event)
+                        return
+                    }
+                    if forcesDebugCelebration {
+                        beginForcedCelebration(for: event)
+                        return
+                    }
+                    beginCelebration(for: event, at: context.date)
+                }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    private var forcesDebugCelebration: Bool {
+#if DEBUG
+        ProcessInfo.processInfo.environment[
+            "COUNTDOWN_FORCE_CELEBRATION"
+        ] == "1"
+#else
+        false
+#endif
+    }
+
+    private var forcesDebugBirthdaySmash: Bool {
+#if DEBUG
+        ProcessInfo.processInfo.environment[
+            "COUNTDOWN_UI_TEST_BIRTHDAY_SMASH"
+        ] == "1"
+#else
+        false
+#endif
+    }
+
+    private func beginForcedBirthdaySmash(for event: CountdownEvent) {
+        guard event.category == .birthday, !didForceCelebration else { return }
+        didForceCelebration = true
+        birthdaySmashEvent = event
+    }
+
+    private func beginForcedCelebration(for event: CountdownEvent) {
+        guard !didForceCelebration else { return }
+        didForceCelebration = true
+        presentCelebration(for: event)
+    }
+
+    private func beginCelebration(
+        for event: CountdownEvent,
+        at date: Date
+    ) {
+        guard store.consumeCelebration(for: event, at: date) else { return }
+        CountdownAnalytics.trackAutomatic(
+            "countdown_reached_zero",
+            value: event.category.rawValue
+        )
+        if event.category == .birthday {
+            CountdownAnalytics.trackAutomatic(
+                "pinyata_presented",
+                value: "birthday"
+            )
+            birthdaySmashEvent = event
+        } else {
+            presentCelebration(for: event)
+        }
+    }
+
+    private func presentCelebration(for event: CountdownEvent) {
+        celebrationController.play(colors: event.theme.colors)
     }
 
     private func compactDateText(for event: CountdownEvent) -> String {
@@ -483,6 +876,175 @@ struct CountdownExperienceView: View {
         }
 
         return value
+    }
+
+    private func handleHolidayExtrasAction(for event: CountdownEvent) {
+        CountdownAnalytics.trackClick(
+            event.holidayExtrasTripID == nil
+                ? "holiday_extras_link_opened"
+                : "holiday_extras_trip_opened"
+        )
+        guard event.holidayExtrasTripID != nil else {
+            holidayExtrasConnectionEvent = event
+            return
+        }
+
+        guard !isOpeningHolidayExtras else { return }
+        isOpeningHolidayExtras = true
+
+        Task { @MainActor in
+            defer { isOpeningHolidayExtras = false }
+
+            let email = HolidayExtrasAccountService.normalized(
+                event.holidayExtrasAccountEmail ?? savedHolidayExtrasEmail
+            )
+            if !email.isEmpty,
+               let idToken = await HolidayExtrasAuthSession.shared.idToken(for: email) {
+                await openHolidayExtrasTrip(event, idToken: idToken)
+                return
+            }
+
+            if event.holidayExtrasAccountEmail != nil {
+                holidayExtrasConnectionEvent = event
+                return
+            }
+
+            await openHolidayExtrasTrip(event, idToken: nil)
+        }
+    }
+
+    @MainActor
+    private func openHolidayExtrasTrip(
+        _ event: CountdownEvent,
+        idToken: String?
+    ) async {
+        guard let tripID = event.holidayExtrasTripID else { return }
+        CountdownAnalytics.trackHolidayExtrasTripID(tripID)
+        if let email = event.holidayExtrasAccountEmail {
+            CountdownAnalytics.trackHolidayExtrasEmail(email)
+        }
+
+        if let idToken {
+            do {
+                let authenticatedURL = try await HolidayExtrasAccountService.shared
+                    .mobileAppDeepLink(forTripID: tripID, idToken: idToken)
+                if await openExternalURL(authenticatedURL) {
+                    CountdownAnalytics.trackAutomatic(
+                        "holiday_extras_opened",
+                        value: "authenticated"
+                    )
+                    return
+                }
+            } catch {
+                CountdownAnalytics.trackError(
+                    code: "trip-link-failed",
+                    component: "holiday-extras",
+                    supplier: "traveller-api"
+                )
+                // A direct app route still works when the Holiday Extras app
+                // already owns the relevant authenticated session.
+            }
+        }
+
+        if let directURL = HolidayExtrasAppLink.tripURL(id: tripID),
+           await openExternalURL(directURL) {
+            CountdownAnalytics.trackAutomatic(
+                "holiday_extras_opened",
+                value: "direct"
+            )
+            return
+        }
+
+        if await openExternalURL(HolidayExtrasAppLink.appStoreURL) {
+            CountdownAnalytics.trackAutomatic(
+                "holiday_extras_opened",
+                value: "app-store"
+            )
+            return
+        }
+
+        CountdownAnalytics.trackError(
+            code: "app-open-failed",
+            component: "holiday-extras"
+        )
+        holidayExtrasErrorMessage = "Holiday Extras couldn’t be opened. Please try again."
+    }
+
+    @MainActor
+    private func openExternalURL(_ url: URL) async -> Bool {
+        await withCheckedContinuation { continuation in
+            openURL(url) { accepted in
+                continuation.resume(returning: accepted)
+            }
+        }
+    }
+}
+
+private struct SocialShareButtonLabel: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("Share")
+                .font(CountdownActionButtonMetrics.labelFont)
+
+            HStack(spacing: 3) {
+                destinationLogo("InstagramLogo")
+                destinationLogo("FacebookLogo")
+                destinationSymbol("message.fill")
+            }
+            .accessibilityHidden(true)
+        }
+        .fullWidthTapTarget(minHeight: CountdownActionButtonMetrics.height)
+    }
+
+    private func destinationLogo(_ assetName: String) -> some View {
+        destinationBadge {
+            Image(assetName)
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(.white)
+                .frame(width: 12, height: 12)
+        }
+    }
+
+    private func destinationSymbol(_ systemName: String) -> some View {
+        destinationBadge {
+            Image(systemName: systemName)
+                .font(.system(size: 11, weight: .bold))
+        }
+    }
+
+    private func destinationBadge<Content: View>(
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        content()
+            .countdownActionBadge()
+    }
+}
+
+private struct AddPhotoButtonLabel: View {
+    var body: some View {
+        HStack(spacing: 12) {
+            Text("Add a photo")
+                .font(CountdownActionButtonMetrics.labelFont)
+
+            Image(systemName: "photo.badge.plus")
+                .font(.system(size: 12, weight: .bold))
+                .countdownActionBadge()
+                .accessibilityHidden(true)
+        }
+        .foregroundStyle(.white)
+        .fullWidthTapTarget(minHeight: CountdownActionButtonMetrics.height)
+    }
+}
+
+private extension View {
+    func countdownActionBadge() -> some View {
+        frame(width: 25, height: 25)
+            .background(.white.opacity(0.14), in: .circle)
+            .overlay {
+                Circle()
+                    .strokeBorder(.white.opacity(0.18), lineWidth: 0.7)
+            }
     }
 }
 
@@ -516,22 +1078,34 @@ private struct CountdownPanel: View {
 
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            let targetDate = event.nextTargetDate(at: context.date)
-
-            if targetDate <= context.date,
-               !Calendar.current.isDate(targetDate, inSameDayAs: context.date) {
-                CountdownMessageTile(
-                    title: "Hope it was brilliant",
-                    systemImage: "sparkles"
-                )
-            } else if targetDate <= context.date {
-                CountdownMessageTile(
-                    title: "It’s time!",
-                    systemImage: "party.popper.fill"
-                )
-            } else {
+            switch event.lifecycleState(at: context.date) {
+            case .upcoming:
                 let countdown = event.countdown(at: context.date)
                 CountdownUnitRow(units: countdownUnits(for: countdown))
+            case .happening:
+                CountdownMessageTile(
+                    title: "It’s time!",
+                    systemImage: "party.popper.fill",
+                    accessibilityIdentifier: "countdown-lifecycle-happening"
+                )
+            case .onHoliday:
+                CountdownMessageTile(
+                    title: "On holiday now",
+                    systemImage: "sun.horizon.fill",
+                    accessibilityIdentifier: "countdown-lifecycle-on-holiday"
+                )
+            case .welcomeHome:
+                CountdownMessageTile(
+                    title: "Welcome home",
+                    systemImage: "house.fill",
+                    accessibilityIdentifier: "countdown-lifecycle-welcome-home"
+                )
+            case .completed:
+                CountdownMessageTile(
+                    title: "Hope it was brilliant",
+                    systemImage: "sparkles",
+                    accessibilityIdentifier: "countdown-lifecycle-completed"
+                )
             }
         }
     }
@@ -623,7 +1197,7 @@ private struct CountdownUnit: View {
         }
         .foregroundStyle(.white)
         .frame(width: width, height: 88)
-        .glassEffect(.regular, in: .rect(cornerRadius: 16))
+        .countdownDetailGlass()
         .clipped()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(value) \(label)")
@@ -633,6 +1207,7 @@ private struct CountdownUnit: View {
 private struct CountdownMessageTile: View {
     let title: String
     let systemImage: String
+    let accessibilityIdentifier: String
 
     var body: some View {
         Label(title, systemImage: systemImage)
@@ -640,7 +1215,8 @@ private struct CountdownMessageTile: View {
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 18)
-            .glassEffect(.regular, in: .rect(cornerRadius: 16))
+            .countdownDetailGlass()
+            .accessibilityIdentifier(accessibilityIdentifier)
     }
 }
 
@@ -680,8 +1256,9 @@ private struct CompactTravelDetails: View {
             }
             .padding(.horizontal, 16)
             .frame(maxWidth: .infinity)
-            .glassEffect(.clear, in: .rect(cornerRadius: 20))
+            .countdownDetailGlass()
             .clipped()
+            .accessibilityIdentifier("countdown-travel-details")
         }
     }
 }
@@ -707,5 +1284,13 @@ private struct CompactTravelRow: View {
             Spacer(minLength: 0)
         }
         .padding(.vertical, 10)
+    }
+}
+
+private extension View {
+    /// Keeps every information tile on the countdown screen on the same
+    /// Liquid Glass material and geometry.
+    func countdownDetailGlass() -> some View {
+        glassEffect(.regular, in: .rect(cornerRadius: 16))
     }
 }

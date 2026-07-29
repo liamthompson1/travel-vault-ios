@@ -263,6 +263,39 @@ actor HolidayExtrasAccountService {
         throw lastError
     }
 
+    func mobileAppDeepLink(forTripID tripID: String, idToken: String) async throws -> URL {
+        let tripID = tripID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !tripID.isEmpty else { throw HolidayExtrasAccountError.invalidResponse }
+        guard !idToken.isEmpty else { throw HolidayExtrasAccountError.authenticationRequired }
+
+#if DEBUG
+        if Self.isUITestMode {
+            return URL(string: "heha://trips/\(tripID)")!
+        }
+#endif
+
+        let request = try makeRequest(
+            query: Self.mobileAppDeepLinkQuery,
+            variables: MobileAppDeepLinkVariables(
+                tripID: tripID,
+                launchID: UUID().uuidString
+            ),
+            bearerToken: idToken
+        )
+        let payload: MobileAppDeepLinkGraphQLResponse = try await perform(
+            request,
+            operation: "mobile-app-deep-link"
+        )
+        try throwFirstGraphQLError(payload.errors, operation: "mobile-app-deep-link")
+
+        guard let value = payload.data?.mobileAppDeepLink,
+              let url = URL(string: value),
+              url.scheme != nil else {
+            throw HolidayExtrasAccountError.invalidResponse
+        }
+        return url
+    }
+
     nonisolated static func normalized(_ email: String) -> String {
         email.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
@@ -562,6 +595,20 @@ actor HolidayExtrasAccountService {
       }
     }
     """#
+
+    private static let mobileAppDeepLinkQuery = #"""
+    query MobileAppDeepLink($tripID: String!, $launchID: String!) {
+      mobileAppDeepLink(
+        attribution: {
+          launchId: $launchID
+          campaign: "countdown_app"
+        }
+        behaviour: {
+          navigateToTripWithId: $tripID
+        }
+      )
+    }
+    """#
 }
 
 enum HolidayExtrasAccountError: LocalizedError, Equatable, Sendable {
@@ -656,6 +703,11 @@ private struct TripVariables: Encodable {
     let trip: TravellerTripInput
 }
 
+private struct MobileAppDeepLinkVariables: Encodable {
+    let tripID: String
+    let launchID: String
+}
+
 private struct AccountGraphQLResponse: Decodable {
     let data: DataPayload?
     let errors: [TravellerGraphQLError]?
@@ -734,6 +786,15 @@ private struct TripGraphQLResponse: Decodable {
     struct Trip: Decodable {
         let nextID: String?
         let rawID: String?
+    }
+}
+
+private struct MobileAppDeepLinkGraphQLResponse: Decodable {
+    let data: DataPayload?
+    let errors: [TravellerGraphQLError]?
+
+    struct DataPayload: Decodable {
+        let mobileAppDeepLink: String?
     }
 }
 
