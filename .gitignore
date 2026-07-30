@@ -5,9 +5,6 @@ DerivedData/
 *.xcuserstate
 xcuserdata/
 
-# Local API credentials
-CountdownApp/Config/*.xcconfig
-
 # Xcode and Swift Package Manager user data
 *.xccheckout
 *.xcscmblueprint
