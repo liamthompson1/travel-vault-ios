@@ -11,5 +11,12 @@ public protocol AnalyticsHandler: AnyObject {
     func trackAutoCapture(name: String, value: String?)
     func trackError(message: String, code: String, source: String, severity: String, customerFacing: Bool, recoverable: Bool, component: String, supplier: String?)
     func identify(_ id: String?)
+    func identifyAndWait(_ id: String?) async
     func trackCustomerState(_ state: CustomerState)
+}
+
+public extension AnalyticsHandler {
+    func identifyAndWait(_ id: String?) async {
+        identify(id)
+    }
 }

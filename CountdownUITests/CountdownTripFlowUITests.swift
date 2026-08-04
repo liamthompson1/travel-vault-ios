@@ -8,6 +8,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         continueAfterFailure = false
         app = XCUIApplication()
         app.launchEnvironment["COUNTDOWN_UI_TEST_HX_ACCOUNT"] = "1"
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_UNAVAILABLE"] = "1"
         app.launchArguments.append("-countdown-ui-test-hx-account")
     }
 
@@ -84,6 +85,643 @@ final class CountdownTripFlowUITests: XCTestCase {
 
         createTile.tap()
         XCTAssertTrue(app.navigationBars["New countdown"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.staticTexts["Make a countdown"].exists)
+        XCTAssertFalse(app.buttons["pinyata-route-manual"].exists)
+    }
+
+    func testPinyataMagicQuickCreateReviewsAndCreatesCountdown() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_MAGIC"] = "1"
+        app.launch()
+
+        let createTile = app.buttons["create-countdown-card"]
+        for _ in 0..<12 where !createTile.exists || !createTile.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(createTile.waitForExistence(timeout: 3))
+        createTile.tap()
+
+        let magicRoute = app.buttons["pinyata-route-quickCreate"]
+        XCTAssertTrue(magicRoute.waitForExistence(timeout: 3))
+        XCTAssertTrue(magicRoute.isHittable)
+        magicRoute.tap()
+
+        XCTAssertTrue(app.navigationBars["Pinyata Magic"].waitForExistence(timeout: 3))
+        let input = app.textViews["pinyata-magic-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 3))
+        input.tap()
+        input.typeText("Barcelona in six weeks")
+
+        let generate = app.buttons["pinyata-magic-generate"]
+        XCTAssertTrue(generate.isHittable)
+        generate.tap()
+
+        XCTAssertTrue(app.staticTexts["Ready to count down"].waitForExistence(timeout: 5))
+        assertPinyataTitle(prefix: "Barcelona", emoji: "🇪🇸")
+        verifyPinyataDatesAreOptionalToEdit()
+
+        let changeDetails = app.buttons["pinyata-change-details"]
+        let changeReminders = app.buttons["pinyata-change-reminders"]
+        XCTAssertTrue(changeReminders.waitForExistence(timeout: 3))
+        XCTAssertGreaterThan(
+            changeReminders.frame.minY,
+            changeDetails.frame.maxY,
+            "Change reminders should sit directly below Change details"
+        )
+        changeReminders.tap()
+        XCTAssertTrue(app.navigationBars["Reminders"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["pinyata-reminders-save"].exists)
+        app.navigationBars["Reminders"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.staticTexts["Ready to count down"].waitForExistence(timeout: 3))
+
+        app.buttons["pinyata-change-details"].tap()
+        XCTAssertTrue(input.waitForExistence(timeout: 3))
+        let backToSummary = app.navigationBars["Pinyata Magic"]
+            .buttons["Back to summary"]
+        XCTAssertTrue(backToSummary.waitForExistence(timeout: 3))
+        backToSummary.tap()
+        XCTAssertTrue(
+            app.staticTexts["Ready to count down"].waitForExistence(timeout: 3)
+        )
+        assertPinyataTitle(prefix: "Barcelona", emoji: "🇪🇸")
+
+        let outboundCard = app.buttons["pinyata-flight-card-outbound"]
+        scrollToHittable(outboundCard)
+        XCTAssertTrue(outboundCard.isHittable)
+        outboundCard.tap()
+        XCTAssertTrue(
+            app.navigationBars["Change outbound flight"]
+                .waitForExistence(timeout: 3)
+        )
+        XCTAssertTrue(app.staticTexts["pinyata-flight-stage-outbound"].exists)
+        app.navigationBars["Change outbound flight"].buttons["Cancel"].tap()
+
+        let returnCard = app.buttons["pinyata-flight-card-return"]
+        scrollToHittable(returnCard)
+        XCTAssertTrue(returnCard.isHittable)
+        returnCard.tap()
+        XCTAssertTrue(
+            app.navigationBars["Change return flight"]
+                .waitForExistence(timeout: 3)
+        )
+        XCTAssertTrue(app.staticTexts["pinyata-flight-stage-return"].exists)
+        app.navigationBars["Change return flight"].buttons["Cancel"].tap()
+
+        let chooseFlights = app.buttons["pinyata-choose-flights"]
+        XCTAssertTrue(chooseFlights.waitForExistence(timeout: 5))
+        scrollToHittable(chooseFlights)
+        XCTAssertTrue(chooseFlights.isHittable)
+        chooseFlights.tap()
+        XCTAssertTrue(app.navigationBars["Update flights"].waitForExistence(timeout: 3))
+        XCTAssertTrue(
+            app.staticTexts["pinyata-flight-stage-outbound"]
+                .waitForExistence(timeout: 3)
+        )
+        let outboundResult = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "pinyata-flight-result-")
+        ).firstMatch
+        XCTAssertTrue(outboundResult.waitForExistence(timeout: 3))
+        XCTAssertTrue(
+            outboundResult.label.localizedCaseInsensitiveContains("Predicted"),
+            "The flight Pinyata predicted should be marked in the outbound list"
+        )
+        outboundResult.tap()
+
+        XCTAssertTrue(
+            app.staticTexts["pinyata-flight-stage-return"]
+                .waitForExistence(timeout: 5)
+        )
+        let returnResult = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "pinyata-flight-result-")
+        ).firstMatch
+        XCTAssertTrue(returnResult.waitForExistence(timeout: 3))
+        XCTAssertTrue(
+            returnResult.label.localizedCaseInsensitiveContains("Predicted"),
+            "The flight Pinyata predicted should be marked in the return list"
+        )
+        returnResult.tap()
+
+        XCTAssertTrue(
+            app.staticTexts.matching(
+                NSPredicate(format: "label == %@", "Confirmed")
+            ).firstMatch.waitForExistence(timeout: 5)
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["pinyata-flight-card-outbound"].exists
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["pinyata-flight-card-return"].exists
+        )
+        XCTAssertGreaterThanOrEqual(
+            app.staticTexts.matching(
+                NSPredicate(format: "label == %@", "Confirmed")
+            ).count,
+            2
+        )
+        let create = app.buttons["pinyata-magic-create"]
+        for _ in 0..<5 where !create.exists || !create.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(create.isHittable)
+        capture("Pinyata Magic proposal")
+        create.tap()
+
+        assertCountdownTitle(prefix: "Barcelona", emoji: "🇪🇸")
+        XCTAssertTrue(app.buttons["Countdown"].isSelected)
+    }
+
+    func testPinyataMagicStartsWithScreenshotAndCreatesCountdown() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_MAGIC"] = "1"
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_BOOKING_TEXT"] =
+            "Flight to Barcelona, returning seven days later"
+        app.launch()
+
+        let createTile = app.buttons["create-countdown-card"]
+        for _ in 0..<12 where !createTile.exists || !createTile.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(createTile.waitForExistence(timeout: 3))
+        createTile.tap()
+
+        let importRoute = app.buttons["pinyata-route-bookingImport"]
+        XCTAssertTrue(importRoute.waitForExistence(timeout: 3))
+        XCTAssertTrue(importRoute.isHittable)
+        importRoute.tap()
+
+        XCTAssertTrue(app.navigationBars["Start with screenshot"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.textViews["pinyata-magic-input"].exists)
+        let upload = app.buttons["pinyata-booking-screenshot"]
+        XCTAssertTrue(upload.waitForExistence(timeout: 3))
+        XCTAssertTrue(upload.isHittable)
+        upload.tap()
+
+        XCTAssertTrue(app.staticTexts["Ready to count down"].waitForExistence(timeout: 5))
+        assertPinyataTitle(prefix: "Barcelona", emoji: "🇪🇸")
+        XCTAssertTrue(app.staticTexts["LGW → BCN"].exists)
+        verifyPinyataDatesAreOptionalToEdit()
+        XCTAssertTrue(app.buttons["pinyata-choose-flights"].exists)
+        XCTAssertTrue(
+            app.staticTexts.matching(
+                NSPredicate(format: "label == %@", "Predicted")
+            ).firstMatch
+                .waitForExistence(timeout: 5)
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["pinyata-flight-card-outbound"].exists
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["pinyata-flight-card-return"].exists
+        )
+        XCTAssertTrue(
+            staticText(containing: "Smart reminders · Milestones")
+                .waitForExistence(timeout: 3)
+        )
+        scrollToHittable(app.buttons["pinyata-choose-flights"])
+        capture("Pinyata booking import proposal")
+
+        let create = app.buttons["pinyata-magic-create"]
+        for _ in 0..<5 where !create.exists || !create.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(create.isHittable)
+        create.tap()
+
+        assertCountdownTitle(prefix: "Barcelona", emoji: "🇪🇸")
+        XCTAssertTrue(app.buttons["Countdown"].isSelected)
+        XCTAssertTrue(
+            staticText(containing: "Predicted flight details")
+                .waitForExistence(timeout: 3)
+        )
+
+        tapButton("Edit")
+        XCTAssertTrue(
+            app.navigationBars["Edit countdown"].waitForExistence(timeout: 3)
+        )
+        let departureSelector = app.buttons["editor-departure-airport-selector"]
+        scrollToHittable(departureSelector)
+        XCTAssertTrue(departureSelector.waitForExistence(timeout: 3))
+        XCTAssertTrue(
+            app.staticTexts["Pinyata predicted these flights"].exists
+        )
+        departureSelector.tap()
+        XCTAssertTrue(app.navigationBars["Flying from"].waitForExistence(timeout: 3))
+        let gatwick = app.buttons["editor-airport-LGW"]
+        XCTAssertTrue(gatwick.waitForExistence(timeout: 3))
+        gatwick.tap()
+
+        let outboundSelector = app.buttons["editor-outbound-flight-selector"]
+        XCTAssertTrue(outboundSelector.waitForExistence(timeout: 3))
+        outboundSelector.tap()
+        XCTAssertTrue(
+            app.navigationBars["Choose outbound flight"].waitForExistence(timeout: 3)
+        )
+        let outboundFlight = app.buttons["editor-flight-result-VY7821"]
+        XCTAssertTrue(outboundFlight.waitForExistence(timeout: 5))
+        outboundFlight.tap()
+
+        XCTAssertTrue(
+            app.buttons["editor-return-flight-selector"].waitForExistence(timeout: 3)
+        )
+        XCTAssertTrue(app.buttons["editor-trip-staying-selector"].exists)
+        XCTAssertFalse(app.switches["Add trip details"].exists)
+        capture("Pinyata predicted trip editor")
+    }
+
+    func testPinyataMagicImportsAirlineAndTimesAndVerifiesBothFlights() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_MAGIC"] = "1"
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_BOOKING_TEXT"] =
+            "Booking reference QW1234\nLGW -> BCN\nVueling\n12 AUG 2026\nOutbound 09:10 - 12:20\nReturn 18:25 - 19:45"
+        app.launch()
+
+        let createTile = app.buttons["create-countdown-card"]
+        for _ in 0..<12 where !createTile.exists || !createTile.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(createTile.waitForExistence(timeout: 3))
+        createTile.tap()
+
+        let importRoute = app.buttons["pinyata-route-bookingImport"]
+        XCTAssertTrue(importRoute.waitForExistence(timeout: 3))
+        importRoute.tap()
+
+        XCTAssertTrue(app.navigationBars["Start with screenshot"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.textViews["pinyata-magic-input"].exists)
+        let upload = app.buttons["pinyata-booking-screenshot"]
+        XCTAssertTrue(upload.waitForExistence(timeout: 3))
+        upload.tap()
+
+        XCTAssertTrue(app.staticTexts["Ready to count down"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["VY7821"].exists)
+        XCTAssertTrue(app.staticTexts["VY7820"].exists)
+        XCTAssertTrue(app.staticTexts["18:25"].exists)
+        XCTAssertFalse(app.staticTexts["19:45"].exists)
+        XCTAssertGreaterThanOrEqual(
+            app.staticTexts.matching(
+                NSPredicate(format: "label == %@", "Potential Match")
+            ).count,
+            2
+        )
+        XCTAssertEqual(
+            app.staticTexts.matching(
+                NSPredicate(format: "label == %@", "Confirmed")
+            ).count,
+            0
+        )
+        XCTAssertEqual(
+            app.staticTexts.matching(
+                NSPredicate(format: "label == %@", "Predicted")
+            ).count,
+            0
+        )
+        capture("Pinyata OCR flights verified")
+    }
+
+    func testPinyataMagicTripWithoutAirportCollectsItAndFindsFlights() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_MAGIC"] = "1"
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_MISSING_AIRPORT"] = "1"
+        app.launch()
+
+        let createTile = app.buttons["create-countdown-card"]
+        for _ in 0..<12 where !createTile.exists || !createTile.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(createTile.waitForExistence(timeout: 3))
+        createTile.tap()
+
+        let magicRoute = app.buttons["pinyata-route-quickCreate"]
+        XCTAssertTrue(magicRoute.waitForExistence(timeout: 3))
+        magicRoute.tap()
+
+        let input = app.textViews["pinyata-magic-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 3))
+        input.tap()
+        input.typeText("A trip to Barcelona in six weeks")
+        app.buttons["pinyata-magic-generate"].tap()
+
+        XCTAssertTrue(app.staticTexts["Ready to count down"].waitForExistence(timeout: 5))
+        verifyPinyataDatesAreOptionalToEdit()
+        XCTAssertTrue(
+            staticText(containing: "Smart reminders · Milestones").exists
+        )
+        let chooseAirport = app.buttons["pinyata-choose-departure-airport"]
+        XCTAssertTrue(chooseAirport.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.buttons["pinyata-magic-create"].isEnabled)
+        chooseAirport.tap()
+
+        XCTAssertTrue(app.navigationBars["Flying from"].waitForExistence(timeout: 3))
+        let heathrow = app.buttons["pinyata-airport-LHR"]
+        XCTAssertTrue(heathrow.waitForExistence(timeout: 3))
+        XCTAssertTrue(heathrow.isHittable)
+        heathrow.tap()
+
+        XCTAssertTrue(
+            app.buttons["pinyata-choose-flights"]
+                .waitForExistence(timeout: 5)
+        )
+        XCTAssertTrue(
+            app.staticTexts.matching(
+                NSPredicate(format: "label == %@", "Predicted")
+            ).firstMatch.exists
+        )
+        XCTAssertTrue(app.staticTexts["LHR → BCN"].exists)
+        capture("Pinyata collects departure airport before flight lookup")
+    }
+
+    func testPinyataMagicIcelandUsesKeflavikNotIcheon() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_MAGIC"] = "1"
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_ICELAND"] = "1"
+        app.launch()
+
+        let createTile = app.buttons["create-countdown-card"]
+        for _ in 0..<12 where !createTile.exists || !createTile.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(createTile.waitForExistence(timeout: 3))
+        createTile.tap()
+
+        let magicRoute = app.buttons["pinyata-route-quickCreate"]
+        XCTAssertTrue(magicRoute.waitForExistence(timeout: 3))
+        magicRoute.tap()
+
+        let input = app.textViews["pinyata-magic-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 3))
+        input.tap()
+        input.typeText("I am flying to Iceland 1-4 Dec")
+        app.buttons["pinyata-magic-generate"].tap()
+
+        assertPinyataTitle(prefix: "Iceland", emoji: "🇮🇸")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["pinyata-trip-outbound-summary"]
+                .label
+                .contains("1 December 2026")
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["pinyata-trip-return-summary"]
+                .label
+                .contains("4 December 2026")
+        )
+        verifyPinyataDatesAreOptionalToEdit()
+        XCTAssertEqual(
+            app.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "ICN")
+            ).count,
+            0
+        )
+
+        let chooseFlights = app.buttons["pinyata-choose-flights"]
+        XCTAssertTrue(chooseFlights.waitForExistence(timeout: 5))
+        chooseFlights.tap()
+        XCTAssertTrue(app.navigationBars["Update flights"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["pinyata-flight-stage-outbound"].exists)
+
+        let keflavik = app.buttons["pinyata-flight-result-FI471"]
+        XCTAssertTrue(keflavik.waitForExistence(timeout: 3))
+        XCTAssertTrue(
+            keflavik.label.localizedCaseInsensitiveContains("KEF")
+        )
+        capture("Pinyata outbound flight selection")
+        keflavik.tap()
+
+        XCTAssertTrue(
+            app.staticTexts["pinyata-flight-stage-return"]
+                .waitForExistence(timeout: 5)
+        )
+        let returnFlight = app.buttons["pinyata-flight-result-FI470"]
+        XCTAssertTrue(returnFlight.waitForExistence(timeout: 3))
+        capture("Pinyata return flight selection")
+        returnFlight.tap()
+
+        XCTAssertTrue(app.staticTexts["LGW → KEF"].waitForExistence(timeout: 5))
+        XCTAssertEqual(
+            app.staticTexts.matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "ICN")
+            ).count,
+            0
+        )
+        capture("Pinyata Iceland resolves through Traveller")
+    }
+
+    func testPinyataMagicGatwickToParisNeverSubstitutesBarcelona() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_MAGIC"] = "1"
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_PARIS"] = "1"
+        app.launch()
+
+        let createTile = app.buttons["create-countdown-card"]
+        for _ in 0..<12 where !createTile.exists || !createTile.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(createTile.waitForExistence(timeout: 3))
+        createTile.tap()
+
+        let magicRoute = app.buttons["pinyata-route-quickCreate"]
+        XCTAssertTrue(magicRoute.waitForExistence(timeout: 3))
+        magicRoute.tap()
+
+        let input = app.textViews["pinyata-magic-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 3))
+        input.tap()
+        input.typeText("Gatwick to Paris 1-4 Dec")
+        app.buttons["pinyata-magic-generate"].tap()
+
+        assertPinyataTitle(prefix: "Paris", emoji: "🇫🇷")
+        XCTAssertTrue(
+            app.descendants(matching: .any)["pinyata-trip-outbound-summary"]
+                .label
+                .contains("1 December 2026")
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["pinyata-trip-return-summary"]
+                .label
+                .contains("4 December 2026")
+        )
+        verifyPinyataDatesAreOptionalToEdit()
+        XCTAssertTrue(
+            app.staticTexts.matching(
+                NSPredicate(format: "label == %@", "Predicted")
+            ).firstMatch.exists
+        )
+        XCTAssertTrue(
+            staticText(containing: "Smart reminders · Milestones").exists
+        )
+        let proposal = app.scrollViews["pinyata-magic-proposal"]
+        XCTAssertTrue(proposal.exists)
+        XCTAssertEqual(
+            proposal.descendants(matching: .staticText).matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "Barcelona")
+            ).count,
+            0
+        )
+        capture("Pinyata Paris proposal uses dates immediately")
+
+        app.buttons["pinyata-trip-dates-edit"].tap()
+        let dateNavigation = app.navigationBars["Trip dates"]
+        XCTAssertTrue(dateNavigation.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.datePickers["pinyata-trip-outbound-date"].exists)
+        XCTAssertTrue(app.datePickers["pinyata-trip-return-date"].exists)
+        let cancelDateChange = dateNavigation.buttons["Cancel"]
+        XCTAssertTrue(cancelDateChange.isHittable)
+        cancelDateChange.tap()
+        XCTAssertTrue(proposal.waitForExistence(timeout: 3))
+
+        let chooseFlights = app.buttons["pinyata-choose-flights"]
+        XCTAssertTrue(chooseFlights.waitForExistence(timeout: 5))
+        scrollToHittable(chooseFlights)
+        chooseFlights.tap()
+
+        XCTAssertTrue(app.navigationBars["Update flights"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["pinyata-flight-stage-outbound"].exists)
+        let outbound = app.buttons["pinyata-flight-result-AF1381"]
+        XCTAssertTrue(outbound.waitForExistence(timeout: 3))
+        XCTAssertTrue(outbound.label.localizedCaseInsensitiveContains("CDG"))
+        XCTAssertFalse(outbound.label.localizedCaseInsensitiveContains("BCN"))
+        outbound.tap()
+
+        XCTAssertTrue(
+            app.staticTexts["pinyata-flight-stage-return"]
+                .waitForExistence(timeout: 5)
+        )
+        let inbound = app.buttons["pinyata-flight-result-AF1180"]
+        XCTAssertTrue(inbound.waitForExistence(timeout: 3))
+        XCTAssertTrue(inbound.label.localizedCaseInsensitiveContains("CDG"))
+        inbound.tap()
+
+        XCTAssertTrue(app.staticTexts["LGW → CDG"].waitForExistence(timeout: 5))
+        XCTAssertEqual(
+            proposal.descendants(matching: .staticText).matching(
+                NSPredicate(format: "label CONTAINS[c] %@", "Barcelona")
+            ).count,
+            0
+        )
+        capture("Pinyata Paris flights selected")
+    }
+
+    func testPinyataMagicDictatedMondayToFridayKeepsTheStatedDays() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_MAGIC"] = "1"
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_PARIS"] = "1"
+        app.launch()
+
+        let createTile = app.buttons["create-countdown-card"]
+        for _ in 0..<12 where !createTile.exists || !createTile.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(createTile.waitForExistence(timeout: 3))
+        createTile.tap()
+
+        let magicRoute = app.buttons["pinyata-route-quickCreate"]
+        XCTAssertTrue(magicRoute.waitForExistence(timeout: 3))
+        magicRoute.tap()
+
+        let input = app.textViews["pinyata-magic-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 3))
+        input.tap()
+        input.typeText(
+            "I'm going to Paris on Monday, and I'm coming back on Friday."
+        )
+        app.buttons["pinyata-magic-generate"].tap()
+
+        assertPinyataTitle(prefix: "Paris", emoji: "🇫🇷")
+
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: .now)
+        let todayWeekday = calendar.component(.weekday, from: today)
+        let mondayOffset = (2 - todayWeekday + 7) % 7
+        let monday = calendar.date(
+            byAdding: .day,
+            value: mondayOffset,
+            to: today
+        )!
+        let friday = calendar.date(byAdding: .day, value: 4, to: monday)!
+        let expectedMonday = monday.formatted(
+            .dateTime.day().month(.wide).year()
+        )
+        let expectedFriday = friday.formatted(
+            .dateTime.day().month(.wide).year()
+        )
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["pinyata-trip-outbound-summary"]
+                .label.contains(expectedMonday)
+        )
+        XCTAssertTrue(
+            app.descendants(matching: .any)["pinyata-trip-return-summary"]
+                .label.contains(expectedFriday)
+        )
+        XCTAssertFalse(
+            app.descendants(matching: .any)["pinyata-trip-outbound-summary"]
+                .label.localizedCaseInsensitiveContains("Sunday")
+        )
+        capture("Pinyata dictated Monday to Friday")
+    }
+
+    func testPinyataMagicNaturalEditReviewsOnlyChangesBeforeApplying() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_MAGIC"] = "1"
+        app.launch()
+
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "countdown-card-"))
+            .firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        tapButton("Edit")
+        XCTAssertTrue(app.navigationBars["Edit countdown"].waitForExistence(timeout: 3))
+
+        let magicEdit = app.buttons["pinyata-magic-edit"]
+        XCTAssertTrue(magicEdit.waitForExistence(timeout: 3))
+        XCTAssertTrue(magicEdit.isHittable)
+        magicEdit.tap()
+
+        let input = app.textViews["pinyata-magic-edit-input"]
+        XCTAssertTrue(input.waitForExistence(timeout: 3))
+        input.tap()
+        input.typeText("Make it violet and remind me weekly")
+
+        let preview = app.buttons["pinyata-magic-edit-generate"]
+        XCTAssertTrue(preview.isHittable)
+        preview.tap()
+
+        XCTAssertTrue(app.staticTexts["Here’s what will change"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["COLOUR"].exists)
+        XCTAssertTrue(app.staticTexts["REMINDERS"].exists)
+        XCTAssertFalse(app.staticTexts["NAME"].exists)
+        capture("Pinyata natural edit review")
+
+        let apply = app.buttons["pinyata-magic-edit-apply"]
+        XCTAssertTrue(apply.isHittable)
+        apply.tap()
+
+        XCTAssertTrue(app.navigationBars["Edit countdown"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.staticTexts["Violet"].exists)
+        app.buttons["editor-cancel-button"].tap()
+    }
+
+    func testPinyataMagicReminderSuggestionRequiresExplicitApply() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_PINYATA_MAGIC"] = "1"
+        app.launch()
+
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "countdown-card-"))
+            .firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        card.tap()
+        tapButton("Edit")
+        XCTAssertTrue(app.navigationBars["Edit countdown"].waitForExistence(timeout: 3))
+
+        let suggest = app.buttons["pinyata-reminder-suggest"]
+        for _ in 0..<8 where !suggest.exists || !suggest.isHittable {
+            app.swipeUp()
+        }
+        XCTAssertTrue(suggest.waitForExistence(timeout: 3))
+        XCTAssertTrue(suggest.isHittable)
+        suggest.tap()
+
+        let apply = app.buttons["pinyata-reminder-apply"]
+        XCTAssertTrue(apply.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Milestones build excitement without sending too many reminders."].exists)
+        capture("Pinyata reminder suggestion")
+
+        apply.tap()
+        XCTAssertFalse(app.buttons["pinyata-reminder-apply"].exists)
+        XCTAssertTrue(app.staticTexts["Milestones"].exists)
+        app.buttons["editor-cancel-button"].tap()
     }
 
     func testWidgetPromotionShowsRealPreviewAndThreeStepGuide() {
@@ -659,7 +1297,56 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertLessThan(share.frame.minY, windowFrame.maxY)
     }
 
-    func testSocialSharePostersFitEveryFormat() {
+    func testEditorSaveAndCancelUseFullWorkingTapTargets() {
+        app.launch()
+
+        XCTAssertTrue(app.navigationBars["Countdowns"].waitForExistence(timeout: 5))
+        let card = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "countdown-card-"))
+            .firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 5))
+        XCTAssertTrue(card.isHittable)
+        card.tap()
+
+        let edit = app.buttons["Edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        XCTAssertTrue(edit.isHittable)
+        XCTAssertGreaterThanOrEqual(edit.frame.width, 43.5)
+        XCTAssertGreaterThanOrEqual(edit.frame.height, 43.5)
+        edit.tap()
+
+        XCTAssertTrue(app.navigationBars["Edit countdown"].waitForExistence(timeout: 3))
+        let cancel = app.buttons["editor-cancel-button"]
+        let save = app.buttons["editor-save-button"]
+        XCTAssertTrue(cancel.waitForExistence(timeout: 3))
+        XCTAssertTrue(save.waitForExistence(timeout: 3))
+        XCTAssertTrue(cancel.isHittable)
+        XCTAssertTrue(save.isHittable)
+        XCTAssertGreaterThanOrEqual(cancel.frame.width, 43.5)
+        XCTAssertGreaterThanOrEqual(cancel.frame.height, 43.5)
+        XCTAssertGreaterThanOrEqual(save.frame.width, 43.5)
+        XCTAssertGreaterThanOrEqual(save.frame.height, 43.5)
+
+        let name = app.textFields["editor-name-field"]
+        XCTAssertTrue(name.waitForExistence(timeout: 3))
+        name.tap(withNumberOfTaps: 3, numberOfTouches: 1)
+        name.typeText("Edited countdown")
+        save.tap()
+
+        let eventTitle = app.staticTexts["countdown-event-title"]
+        XCTAssertTrue(eventTitle.waitForExistence(timeout: 5))
+        XCTAssertEqual(eventTitle.label, "Edited countdown")
+        XCTAssertFalse(app.navigationBars["Edit countdown"].exists)
+
+        edit.tap()
+        XCTAssertTrue(app.navigationBars["Edit countdown"].waitForExistence(timeout: 3))
+        XCTAssertTrue(cancel.isHittable)
+        cancel.tap()
+        XCTAssertTrue(eventTitle.waitForExistence(timeout: 3))
+        XCTAssertFalse(app.navigationBars["Edit countdown"].exists)
+    }
+
+    func testStandardSocialShareFitsEveryFormat() {
         app.launchEnvironment["COUNTDOWN_UI_TEST_PORTRAIT_IMAGE"] = "1"
         app.launch()
 
@@ -895,6 +1582,50 @@ final class CountdownTripFlowUITests: XCTestCase {
         saveAndVerify(title: "UI flying trip")
     }
 
+    func testManualHolidayCalendarsSelectDepartureAndReturnDates() {
+        app.launch()
+        startHoliday()
+        chooseHeathrow()
+
+        selectEnabledDate(in: "trip-departure-calendar")
+        XCTAssertTrue(
+            app.buttons["Skip outbound flight"].waitForExistence(timeout: 8),
+            "Selecting a departure date should advance to flight lookup"
+        )
+        tapButton("Skip outbound flight", timeout: 3)
+
+        XCTAssertTrue(
+            app.staticTexts["When are you coming back?"]
+                .waitForExistence(timeout: 3)
+        )
+        selectEnabledDate(in: "trip-return-calendar")
+        XCTAssertTrue(
+            app.staticTexts["How often would you like reminders?"]
+                .waitForExistence(timeout: 5),
+            "Selecting a return date should continue the manual trip flow"
+        )
+    }
+
+    func testReturnFlightCardsShowDepartureTime() {
+        app.launchEnvironment["COUNTDOWN_UI_TEST_FLIGHTS"] = "1"
+        app.launch()
+
+        startHoliday()
+        chooseHeathrow()
+        chooseDepartureDate()
+
+        let outboundFlight = app.buttons["flight-result-BA1234"]
+        XCTAssertTrue(outboundFlight.waitForExistence(timeout: 8))
+        outboundFlight.tap()
+
+        chooseReturnDate(returnDateKnown: true)
+
+        let returnFlight = app.buttons["flight-result-BA4321"]
+        XCTAssertTrue(returnFlight.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["18:10"].exists)
+        XCTAssertFalse(app.staticTexts["19:35"].exists)
+    }
+
     func testCompletesTripWithFlightAndArrivalCity() {
         app.launchEnvironment["COUNTDOWN_UI_TEST_FLIGHTS"] = "1"
         app.launch()
@@ -980,7 +1711,8 @@ final class CountdownTripFlowUITests: XCTestCase {
 
         let returnFlight = app.buttons["flight-result-BA4321"]
         XCTAssertTrue(returnFlight.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["19:35"].exists)
+        XCTAssertTrue(app.staticTexts["18:10"].exists)
+        XCTAssertFalse(app.staticTexts["19:35"].exists)
         XCTAssertTrue(app.staticTexts["Palma de Mallorca (PMI)"].exists)
         XCTAssertTrue(app.staticTexts["Terminal 5 · British Airways"].exists)
         XCTAssertTrue(
@@ -1107,6 +1839,23 @@ final class CountdownTripFlowUITests: XCTestCase {
         }
     }
 
+    private func selectEnabledDate(in identifier: String) {
+        XCTAssertTrue(
+            app.staticTexts[identifier].firstMatch.waitForExistence(timeout: 3)
+        )
+
+        let dateButton = app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@",
+                "trip-calendar-day-"
+            )
+        ).allElementsBoundByIndex.first {
+            $0.isEnabled && $0.isHittable
+        }
+        XCTAssertNotNil(dateButton, "No enabled date was exposed by \(identifier)")
+        dateButton?.tap()
+    }
+
     private func finishDetailsAndPreferences(title: String) {
         tapSummaryRow("trip-summary-name")
         let nameField = app.textFields.firstMatch
@@ -1166,6 +1915,27 @@ final class CountdownTripFlowUITests: XCTestCase {
         }
         emailField.tap()
         emailField.typeText("countdown-ui@holidayextras.test")
+    }
+
+    private func verifyPinyataDatesAreOptionalToEdit() {
+        let edit = app.buttons["pinyata-trip-dates-edit"]
+        XCTAssertTrue(
+            edit.waitForExistence(timeout: 5),
+            "Trip dates should be visible and editable from the proposal"
+        )
+        XCTAssertTrue(edit.isHittable)
+        XCTAssertFalse(app.buttons["pinyata-trip-dates-review"].exists)
+
+        let changeDetails = app.buttons["pinyata-change-details"]
+        XCTAssertTrue(
+            changeDetails.waitForExistence(timeout: 3),
+            "Change details should live in the main proposal summary"
+        )
+        XCTAssertLessThan(
+            changeDetails.frame.maxY,
+            edit.frame.minY,
+            "Change details should appear above the dedicated trip dates section"
+        )
     }
 
     private func verifyShareFormats() {
@@ -1262,6 +2032,32 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertTrue(button.waitForExistence(timeout: timeout), "Missing button: \(label)")
         XCTAssertTrue(button.isHittable, "Button is not hittable: \(label)")
         button.tap()
+        if label == "New countdown" {
+            XCTAssertTrue(
+                app.navigationBars["New countdown"].waitForExistence(timeout: timeout),
+                "The manual countdown flow did not open directly"
+            )
+        }
+    }
+
+    private func scrollToHittable(
+        _ element: XCUIElement,
+        maximumSwipes: Int = 6
+    ) {
+        let window = app.windows.firstMatch.frame
+        let safeViewport = window.insetBy(dx: 0, dy: 110)
+
+        for _ in 0..<maximumSwipes {
+            if element.exists {
+                let frame = element.frame
+                if frame.width > 0,
+                   frame.height > 0,
+                   safeViewport.intersects(frame) {
+                    return
+                }
+            }
+            app.swipeUp()
+        }
     }
 
     private func tapHolidayExtrasSubmit(timeout: TimeInterval = 3) {
@@ -1275,6 +2071,20 @@ final class CountdownTripFlowUITests: XCTestCase {
             "Holiday Extras account submit button is not hittable"
         )
         button.tap()
+    }
+
+    private func assertPinyataTitle(prefix: String, emoji: String) {
+        let title = app.staticTexts["pinyata-draft-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.label.hasPrefix(prefix), "Unexpected title: \(title.label)")
+        XCTAssertTrue(title.label.contains(emoji), "Title has no destination emoji: \(title.label)")
+    }
+
+    private func assertCountdownTitle(prefix: String, emoji: String) {
+        let title = app.staticTexts["countdown-event-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.label.hasPrefix(prefix), "Unexpected title: \(title.label)")
+        XCTAssertTrue(title.label.contains(emoji), "Title has no destination emoji: \(title.label)")
     }
 
     private func staticText(containing value: String) -> XCUIElement {

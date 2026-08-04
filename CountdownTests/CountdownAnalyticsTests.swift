@@ -68,6 +68,19 @@ final class CountdownAnalyticsTests: XCTestCase {
             )
         )
         XCTAssertTrue(serializedEvents.contains("trip_id:private-trip-id"))
+        XCTAssertTrue(
+            recordedEvents.contains(
+                CountdownAnalytics.RecordedEvent(
+                    kind: .automatic,
+                    name: "completion",
+                    value: "countdown-created"
+                )
+            )
+        )
+        XCTAssertEqual(
+            recordedEvents.first(where: { $0.name == "countdown_created" })?.kind,
+            .automatic
+        )
 
         for privateValue in [
             event.title,
@@ -95,6 +108,112 @@ final class CountdownAnalyticsTests: XCTestCase {
                 "/countdown/past",
                 "/countdown/create/stage5-outbound-flight"
             ]
+        )
+    }
+
+    func testPinyataTrackingIncludesSubmittedInputGeneratedFieldsAndCompletion() {
+        var recordedEvents: [CountdownAnalytics.RecordedEvent] = []
+        CountdownAnalytics.eventObserver = { recordedEvents.append($0) }
+        let input = "Gatwick to Iceland Monday to Friday"
+        let draft = PinyataMagicDraft(
+            title: "Iceland escape 🇮🇸",
+            category: .holiday,
+            startDate: "2026-08-10",
+            endDate: "2026-08-14",
+            repeatsYearly: false,
+            theme: .ocean,
+            departureAirport: "LGW",
+            arrivalAirport: "KEF",
+            airline: "Icelandair",
+            outboundFlight: "FI471",
+            returnAirline: "Icelandair",
+            returnFlight: "FI470",
+            destination: "Iceland",
+            notificationSettings: EventNotificationSettings(
+                cadence: .milestones,
+                hour: 9,
+                minute: 30,
+                customIntervalDays: 3
+            ),
+            explanation: "A four-night Iceland trip.",
+            flightVerification: .predicted,
+            outboundFlightSource: .predicted,
+            returnFlightSource: .predicted
+        )
+
+        CountdownAnalytics.trackPinyataInput(
+            input,
+            purpose: .quickCreate,
+            source: .text
+        )
+        CountdownAnalytics.trackPinyataGenerationResult(
+            draft,
+            purpose: .quickCreate,
+            source: .text,
+            durationMilliseconds: 742
+        )
+
+        XCTAssertTrue(
+            recordedEvents.contains(
+                .init(kind: .capture, name: "pinyata_input_text", value: input)
+            )
+        )
+        XCTAssertTrue(
+            recordedEvents.contains(
+                .init(
+                    kind: .capture,
+                    name: "pinyata_result_title",
+                    value: "Iceland escape 🇮🇸"
+                )
+            )
+        )
+        XCTAssertTrue(
+            recordedEvents.contains(
+                .init(
+                    kind: .capture,
+                    name: "pinyata_result_outbound_flight",
+                    value: "FI471"
+                )
+            )
+        )
+        XCTAssertTrue(
+            recordedEvents.contains(
+                .init(
+                    kind: .automatic,
+                    name: "pinyata_generation_duration_ms",
+                    value: "742"
+                )
+            )
+        )
+        XCTAssertTrue(
+            recordedEvents.contains(
+                .init(
+                    kind: .automatic,
+                    name: "completion",
+                    value: "pinyata-generation"
+                )
+            )
+        )
+    }
+
+    func testScreenshotTrackingCapturesRecognisedText() {
+        var recordedEvents: [CountdownAnalytics.RecordedEvent] = []
+        CountdownAnalytics.eventObserver = { recordedEvents.append($0) }
+
+        CountdownAnalytics.trackPinyataInput(
+            "Flight to Paris at 10:30",
+            purpose: .bookingImport,
+            source: .screenshot
+        )
+
+        XCTAssertTrue(
+            recordedEvents.contains(
+                .init(
+                    kind: .capture,
+                    name: "pinyata_screenshot_ocr_text",
+                    value: "Flight to Paris at 10:30"
+                )
+            )
         )
     }
 }

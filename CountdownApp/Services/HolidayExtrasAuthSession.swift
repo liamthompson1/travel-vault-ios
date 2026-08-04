@@ -114,6 +114,29 @@ actor HolidayExtrasAuthSession {
         return response.idToken
     }
 
+    func userExternalID() -> String? {
+        guard let storedUserExternalID = credential?.userExternalID else { return nil }
+        let normalizedUserExternalID = storedUserExternalID
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return normalizedUserExternalID.isEmpty ? nil : normalizedUserExternalID
+    }
+
+    func storeUserExternalID(_ userExternalID: String, for email: String) {
+        let email = HolidayExtrasAccountService.normalized(email)
+        let userExternalID = userExternalID
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !userExternalID.isEmpty,
+              let credential,
+              credential.email == email else { return }
+        setCredential(
+            StoredCredential(
+                email: credential.email,
+                refreshToken: credential.refreshToken,
+                userExternalID: userExternalID
+            )
+        )
+    }
+
     private func refresh(using credential: StoredCredential) async throws -> String {
         guard !apiKey.isEmpty else {
             throw HolidayExtrasAccountError.missingConfiguration
@@ -147,7 +170,8 @@ actor HolidayExtrasAuthSession {
 
         let refreshedCredential = StoredCredential(
             email: credential.email,
-            refreshToken: response.refreshToken
+            refreshToken: response.refreshToken,
+            userExternalID: credential.userExternalID
         )
         setCredential(refreshedCredential)
         cachedIDToken = CachedIDToken(
@@ -278,6 +302,17 @@ actor HolidayExtrasAuthSession {
 private struct StoredCredential: Codable, Sendable {
     let email: String
     let refreshToken: String
+    let userExternalID: String?
+
+    init(
+        email: String,
+        refreshToken: String,
+        userExternalID: String? = nil
+    ) {
+        self.email = email
+        self.refreshToken = refreshToken
+        self.userExternalID = userExternalID
+    }
 }
 
 private struct CachedIDToken: Sendable {

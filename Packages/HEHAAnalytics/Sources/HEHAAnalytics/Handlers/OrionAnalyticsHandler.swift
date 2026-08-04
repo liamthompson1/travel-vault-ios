@@ -14,9 +14,15 @@ public final class OrionAnalyticsHandler: AnalyticsHandler {
     private var deviceContextTracked = false
     private let launchTimestamp: Date
     private let authStateProvider: @MainActor @Sendable () -> Bool
+    private let pageSystemOverride: OrionEventPageSystem?
 
-    private init(launchTimestamp: Date, authStateProvider: @MainActor @Sendable @escaping () -> Bool) {
+    private init(
+        launchTimestamp: Date,
+        pageSystemOverride: OrionEventPageSystem?,
+        authStateProvider: @MainActor @Sendable @escaping () -> Bool
+    ) {
         self.launchTimestamp = launchTimestamp
+        self.pageSystemOverride = pageSystemOverride
         self.authStateProvider = authStateProvider
     }
 
@@ -27,6 +33,8 @@ public final class OrionAnalyticsHandler: AnalyticsHandler {
         appGroup: String,
         launchTimestamp: Date,
         isProduction: Bool,
+        serviceName: String = "hxmobileapp",
+        pageSystem: OrionEventPageSystem? = nil,
         authStateProvider: @MainActor @Sendable @escaping () -> Bool
     ) async -> OrionAnalyticsHandler {
         let environment: OrionEnvironment = isProduction ? .production : .staging
@@ -41,18 +49,40 @@ public final class OrionAnalyticsHandler: AnalyticsHandler {
                     shouldLogWarnings: false,
                     shouldDebugLog: false
                 ),
-                initialSessionId: initialSessionId
+                initialSessionId: initialSessionId,
+                serviceName: serviceName
             )
         )
+        if let pageSystem {
+            await MainActor.run {
+                let current = CurrentPageTracker.shared.current
+                CurrentPageTracker.shared.update(
+                    OrionEventPageInfo(
+                        type: current.type,
+                        system: pageSystem,
+                        resource: current.resource,
+                        productType: current.productType
+                    )
+                )
+            }
+        }
         OrionEngine.shared.pageInfoProvider = CurrentPageTracker.shared
-        return OrionAnalyticsHandler(launchTimestamp: launchTimestamp, authStateProvider: authStateProvider)
+        return OrionAnalyticsHandler(
+            launchTimestamp: launchTimestamp,
+            pageSystemOverride: pageSystem,
+            authStateProvider: authStateProvider
+        )
     }
 
     // MARK: - AnalyticsHandler
 
     public func trackPageLoad(path: String, pageType: String?) {
         let engine = OrionEngine.shared
-        let (type, system) = resolvePageInfo(path: path, pageType: pageType)
+        let (type, resolvedSystem) = resolvePageInfo(
+            path: path,
+            pageType: pageType
+        )
+        let system = pageSystemOverride ?? resolvedSystem
         let cleanPath = path.hasPrefix("/") ? path : "/\(path)"
         let resource = OrionResource(protocol: "https", domain: "heha.ai", path: cleanPath, search: "", hash: "", params: [])
 
@@ -63,7 +93,11 @@ public final class OrionAnalyticsHandler: AnalyticsHandler {
             UserDefaults.standard.set(true, forKey: "hxai.app.launched_before")
             let launchType = isCold ? "cold" : "warm"
             let launchAction = OrionEventActionObject(name: "app_launch_time", type: "auto_capture", value: "\(launchType):\(elapsed)ms")
-            let homePageInfo = OrionEventPageInfo(type: .home, system: .heha, resource: resource)
+            let homePageInfo = OrionEventPageInfo(
+                type: .home,
+                system: system,
+                resource: resource
+            )
             Task { @OrionActor in engine.logEvent(.autoCapture(launchAction), pageInfo: homePageInfo) }
             trackDeviceContext()
         }
@@ -122,6 +156,11 @@ public final class OrionAnalyticsHandler: AnalyticsHandler {
     public func identify(_ id: String?) {
         let engine = OrionEngine.shared
         Task { @OrionActor in engine.identify(id) }
+    }
+
+    public func identifyAndWait(_ id: String?) async {
+        let engine = OrionEngine.shared
+        await engine.identify(id)
     }
 
     public func trackCustomerState(_ state: CustomerState) {

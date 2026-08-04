@@ -25,7 +25,7 @@ struct OrionEventMetaEventBody: Encodable {
     let type: String
     let isClient: String? = nil
     let generator = "client"
-    let service = "hxmobileapp"
+    let service: String
     let organisation: String?
     let environment: OrionEnvironmentBody
     let dataContext: OrionDataContext? = .collectorStreaming // Might be not needed, otherwise collector__streaming always

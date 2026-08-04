@@ -690,6 +690,7 @@ struct BirthdayPinyataSmashView: View {
             .frame(maxWidth: .infinity, minHeight: 58)
             .contentShape(Rectangle())
             .buttonStyle(.glassProminent)
+            .tint(.pinyataPurple)
             .accessibilityIdentifier("birthday-pinata-continue")
         }
         .frame(maxWidth: 440, maxHeight: .infinity)

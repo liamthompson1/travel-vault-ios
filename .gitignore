@@ -9,3 +9,6 @@ xcuserdata/
 *.xccheckout
 *.xcscmblueprint
 .swiftpm/
+
+# Local package-resolution state; the app workspace owns the committed lockfile.
+/Packages/*/Package.resolved

@@ -44,6 +44,8 @@ struct EventDetailView: View {
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                         .accessibilityLabel("Edit countdown")
                     }
                 }
@@ -103,6 +105,15 @@ struct EventDetailView: View {
                 if let flight = travel.returnFlightText {
                     CountdownDetailRow(label: "Return flight", value: flight)
                 }
+                if travel.flightsArePredicted == true,
+                   travel.flightText != nil {
+                    Label(
+                        "Predicted flight details — check and update them in Edit before you travel.",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.countdown(.footnote, weight: .semibold))
+                    .foregroundStyle(.orange)
+                }
                 if let destination = travel.destinationText {
                     CountdownDetailRow(label: "Staying", value: destination)
                 }
@@ -129,7 +140,7 @@ struct EventDetailView: View {
                     .fullWidthTapTarget()
             }
             .buttonStyle(.glassProminent)
-            .tint(event.theme.primaryColor)
+            .tint(.pinyataPurple)
             .controlSize(.large)
             .disabled(event.isFeatured)
 

@@ -4,6 +4,33 @@ import SwiftUI
 
 @MainActor
 enum CountdownAnalytics {
+    enum Completion: String {
+        case countdownCreated = "countdown-created"
+        case countdownEdited = "countdown-edited"
+        case countdownDeleted = "countdown-deleted"
+        case countdownShared = "countdown-shared"
+        case emailCaptured = "email-captured"
+        case holidayExtrasAccountCreated = "holiday-extras-account-created"
+        case holidayExtrasAuthenticated = "holiday-extras-authenticated"
+        case holidayExtrasIdentityResolved = "holiday-extras-identity-resolved"
+        case holidayExtrasOTPRequested = "holiday-extras-otp-requested"
+        case holidayExtrasOTPVerified = "holiday-extras-otp-verified"
+        case holidayExtrasTripCreated = "holiday-extras-trip-created"
+        case holidayExtrasTripLinked = "holiday-extras-trip-linked"
+        case holidayExtrasOpened = "holiday-extras-opened"
+        case mainCountdownUpdated = "main-countdown-updated"
+        case photoAdded = "photo-added"
+        case photoCropSaved = "photo-crop-saved"
+        case pinyataFlightLookup = "pinyata-flight-lookup"
+        case pinyataGeneration = "pinyata-generation"
+        case pinyataEditApplied = "pinyata-edit-applied"
+        case pinyataReminderApplied = "pinyata-reminder-applied"
+        case pinyataReminderSuggestion = "pinyata-reminder-suggestion"
+        case pinyataScreenshotRead = "pinyata-screenshot-read"
+        case remindersSaved = "reminders-saved"
+        case widgetInstalled = "widget-installed"
+    }
+
     enum Screen: String, CaseIterable {
         case home
         case countdown
@@ -13,6 +40,7 @@ enum CountdownAnalytics {
         case photoCrop = "photo-crop"
         case editor
         case holidayExtras = "holiday-extras"
+        case pinyataMagic = "pinyata-magic"
 
         var path: String {
             "/countdown/\(rawValue)"
@@ -22,7 +50,7 @@ enum CountdownAnalytics {
             switch self {
             case .home, .widget:
                 "home"
-            case .countdown, .share, .photoCrop, .editor:
+            case .countdown, .share, .photoCrop, .editor, .pinyataMagic:
                 "trip_details"
             case .past:
                 "your_trips"
@@ -75,6 +103,7 @@ enum CountdownAnalytics {
 
     private static var isConfigured = false
     private static var isConfiguring = false
+    private static var hasIdentifiedHolidayExtrasUser = false
     private static var pendingEvents: [PendingEvent] = []
 
 #if DEBUG
@@ -94,13 +123,18 @@ enum CountdownAnalytics {
         }
 
         isConfiguring = true
+        let restoredUserExternalID = await HolidayExtrasAuthSession.shared
+            .userExternalID()
+        hasIdentifiedHolidayExtrasUser = restoredUserExternalID != nil
         var handlers: [any AnalyticsHandler] = []
         if !isRunningUnitTests {
             let orion = await OrionAnalyticsHandler.create(
                 appGroup: SharedEventStorage.appGroupIdentifier,
                 launchTimestamp: CountdownAppDelegate.launchTimestamp,
                 isProduction: true,
-                authStateProvider: { false }
+                serviceName: "countdownapp",
+                pageSystem: .countdownApp,
+                authStateProvider: { hasIdentifiedHolidayExtrasUser }
             )
             handlers.append(orion)
         }
@@ -108,6 +142,10 @@ enum CountdownAnalytics {
         handlers.append(ConsoleAnalyticsHandler())
 #endif
         HEHAAnalytics.configure(handlers: handlers)
+        if let restoredUserExternalID {
+            await HEHAAnalytics.identifyAndWait(restoredUserExternalID)
+            HEHAAnalytics.trackCustomerState(.authenticated)
+        }
         isConfigured = true
         isConfiguring = false
 
@@ -159,6 +197,50 @@ enum CountdownAnalytics {
         )
     }
 
+    static func trackCompletion(_ completion: Completion) {
+        trackAutomatic("completion", value: completion.rawValue)
+    }
+
+    static func trackCustomerState(_ state: CustomerState) {
+        HEHAAnalytics.trackCustomerState(state)
+    }
+
+    @discardableResult
+    static func identifyHolidayExtrasUser(
+        email: String,
+        idToken: String
+    ) async -> String? {
+        do {
+            let userExternalID = try await HolidayExtrasAccountService.shared
+                .userExternalID(idToken: idToken)
+            await HolidayExtrasAuthSession.shared.storeUserExternalID(
+                userExternalID,
+                for: email
+            )
+            hasIdentifiedHolidayExtrasUser = true
+            await HEHAAnalytics.identifyAndWait(userExternalID)
+            HEHAAnalytics.trackCustomerState(.recognisedWithAccount)
+            trackCapture("holiday_extras_user_ext_id", value: userExternalID)
+            trackAutomatic(
+                "holiday_extras_identity_applied",
+                value: "true"
+            )
+            trackCompletion(.holidayExtrasIdentityResolved)
+            return userExternalID
+        } catch {
+            trackCapture(
+                "holiday_extras_identity_error_detail",
+                value: String(describing: error)
+            )
+            trackError(
+                code: "holiday-extras-identity-failed",
+                component: "holiday-extras",
+                supplier: "traveller-api"
+            )
+            return nil
+        }
+    }
+
     static func trackError(
         code: String,
         component: String,
@@ -170,19 +252,367 @@ enum CountdownAnalytics {
         )
     }
 
+    static func trackPinyataInput(
+        _ input: String,
+        purpose: PinyataMagicPurpose,
+        source: PinyataMagicInputSource
+    ) {
+        let submittedInput = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        let sourceValue = pinyataInputSourceValue(source)
+        trackCapture(
+            source == .screenshot
+                ? "pinyata_screenshot_ocr_text"
+                : "pinyata_input_text",
+            value: submittedInput
+        )
+        trackAutomatic("pinyata_input_source", value: sourceValue)
+        trackAutomatic("pinyata_input_purpose", value: purpose.rawValue)
+        trackAutomatic(
+            "pinyata_input_character_count",
+            value: String(submittedInput.count)
+        )
+        trackAutomatic(
+            "pinyata_input_word_count",
+            value: String(
+                submittedInput.split(whereSeparator: { $0.isWhitespace }).count
+            )
+        )
+        trackAutomatic(
+            "pinyata_input_line_count",
+            value: String(max(submittedInput.split(separator: "\n").count, 1))
+        )
+    }
+
+    static func trackPinyataGenerationResult(
+        _ draft: PinyataMagicDraft,
+        purpose: PinyataMagicPurpose,
+        source: PinyataMagicInputSource,
+        durationMilliseconds: Int,
+        previousDraft: PinyataMagicDraft? = nil
+    ) {
+        trackCompletion(.pinyataGeneration)
+        trackAutomatic(
+            "pinyata_generation_duration_ms",
+            value: String(durationMilliseconds)
+        )
+        trackAutomatic("pinyata_result_purpose", value: purpose.rawValue)
+        trackAutomatic(
+            "pinyata_result_input_source",
+            value: pinyataInputSourceValue(source)
+        )
+        trackPinyataDraft(draft)
+
+        if let previousDraft {
+            let differences = pinyataDraftDifferences(
+                from: previousDraft,
+                to: draft
+            )
+            trackAutomatic(
+                "pinyata_revision_changed_field_count",
+                value: String(differences.count)
+            )
+            trackCapture(
+                "pinyata_revision_changed_fields",
+                value: differences.map(\.field).joined(separator: ",")
+            )
+            differences.forEach { difference in
+                trackCapture(
+                    "pinyata_revision_\(difference.field)_before",
+                    value: difference.before
+                )
+                trackCapture(
+                    "pinyata_revision_\(difference.field)_after",
+                    value: difference.after
+                )
+            }
+        }
+    }
+
+    static func trackPinyataGenerationFailure(
+        _ error: Error,
+        purpose: PinyataMagicPurpose,
+        source: PinyataMagicInputSource,
+        durationMilliseconds: Int
+    ) {
+        trackAutomatic(
+            "pinyata_generation_duration_ms",
+            value: String(durationMilliseconds)
+        )
+        trackAutomatic("pinyata_generation_failed_purpose", value: purpose.rawValue)
+        trackAutomatic(
+            "pinyata_generation_failed_input_source",
+            value: pinyataInputSourceValue(source)
+        )
+        trackCapture(
+            "pinyata_generation_error_detail",
+            value: String(describing: error)
+        )
+    }
+
+    static func trackPinyataEditChanges(_ changes: [PinyataMagicChange]) {
+        trackAutomatic(
+            "pinyata_edit_changed_field_count",
+            value: String(changes.count)
+        )
+        trackCapture(
+            "pinyata_edit_changed_fields",
+            value: changes.map(\.label).joined(separator: ",")
+        )
+        changes.forEach { change in
+            let field = analyticsFieldName(change.label)
+            trackCapture(
+                "pinyata_edit_\(field)_before",
+                value: change.before
+            )
+            trackCapture(
+                "pinyata_edit_\(field)_after",
+                value: change.after
+            )
+        }
+    }
+
+    static func trackPinyataFlightLookupResult(
+        _ draft: PinyataMagicDraft,
+        durationMilliseconds: Int,
+        context: String
+    ) {
+        trackCompletion(.pinyataFlightLookup)
+        trackAutomatic(
+            "pinyata_flight_lookup_duration_ms",
+            value: String(durationMilliseconds)
+        )
+        trackAutomatic("pinyata_flight_lookup_context", value: context)
+        trackPinyataFlightState(draft)
+    }
+
+    static func trackPinyataReminderSuggestion(
+        _ suggestion: PinyataReminderSuggestion,
+        durationMilliseconds: Int
+    ) {
+        trackCompletion(.pinyataReminderSuggestion)
+        trackAutomatic(
+            "pinyata_reminder_generation_duration_ms",
+            value: String(durationMilliseconds)
+        )
+        trackCapture(
+            "pinyata_reminder_suggestion_reason",
+            value: suggestion.reason
+        )
+        trackAutomatic(
+            "pinyata_reminder_suggestion_cadence",
+            value: suggestion.settings.cadence.rawValue
+        )
+        trackAutomatic(
+            "pinyata_reminder_suggestion_time",
+            value: String(
+                format: "%02d:%02d",
+                suggestion.settings.hour,
+                suggestion.settings.minute
+            )
+        )
+        trackAutomatic(
+            "pinyata_reminder_suggestion_interval_days",
+            value: String(suggestion.settings.customIntervalDays)
+        )
+    }
+
+    private static func trackPinyataDraft(_ draft: PinyataMagicDraft) {
+        trackCapture("pinyata_result_title", value: draft.title)
+        trackAutomatic("pinyata_result_category", value: draft.category.rawValue)
+        trackCapture("pinyata_result_start_date", value: draft.startDate)
+        trackCapture("pinyata_result_start_time", value: draft.startTime)
+        trackCapture("pinyata_result_end_date", value: draft.endDate)
+        trackAutomatic(
+            "pinyata_result_repeats_yearly",
+            value: String(draft.repeatsYearly)
+        )
+        trackAutomatic("pinyata_result_theme", value: draft.theme.rawValue)
+        trackCapture("pinyata_result_note", value: draft.note)
+        trackCapture("pinyata_result_explanation", value: draft.explanation)
+        trackAutomatic(
+            "pinyata_result_reminder_cadence",
+            value: draft.notificationSettings.cadence.rawValue
+        )
+        trackAutomatic(
+            "pinyata_result_reminder_time",
+            value: String(
+                format: "%02d:%02d",
+                draft.notificationSettings.hour,
+                draft.notificationSettings.minute
+            )
+        )
+        trackAutomatic(
+            "pinyata_result_reminder_interval_days",
+            value: String(draft.notificationSettings.customIntervalDays)
+        )
+        trackPinyataFlightState(draft)
+    }
+
+    private static func trackPinyataFlightState(_ draft: PinyataMagicDraft) {
+        trackCapture(
+            "pinyata_result_departure_airport",
+            value: draft.departureAirport
+        )
+        trackCapture(
+            "pinyata_result_arrival_airport",
+            value: draft.arrivalAirport
+        )
+        trackCapture("pinyata_result_destination", value: draft.destination)
+        trackAutomatic(
+            "pinyata_result_requires_destination_match",
+            value: String(draft.requiresDestinationMatch)
+        )
+        trackCapture("pinyata_result_outbound_airline", value: draft.airline)
+        trackCapture("pinyata_result_outbound_flight", value: draft.outboundFlight)
+        trackCapture(
+            "pinyata_result_outbound_flight_reference",
+            value: draft.outboundFlightReference
+        )
+        trackAutomatic(
+            "pinyata_result_outbound_flight_source",
+            value: pinyataFlightSourceValue(draft.outboundFlightSource)
+        )
+        trackCapture(
+            "pinyata_result_return_airline",
+            value: draft.returnAirline
+        )
+        trackCapture("pinyata_result_return_flight", value: draft.returnFlight)
+        trackCapture(
+            "pinyata_result_return_flight_reference",
+            value: draft.returnFlightReference
+        )
+        trackAutomatic(
+            "pinyata_result_return_flight_source",
+            value: pinyataFlightSourceValue(draft.returnFlightSource)
+        )
+        trackAutomatic(
+            "pinyata_result_flight_verification",
+            value: draft.flightVerification.analyticsValue
+        )
+        trackAutomatic(
+            "pinyata_result_outbound_option_count",
+            value: String(draft.outboundFlightOptions.count)
+        )
+        trackCapture(
+            "pinyata_result_outbound_options",
+            value: draft.outboundFlightOptions
+                .map(\.displayNumber)
+                .joined(separator: ",")
+        )
+        trackAutomatic(
+            "pinyata_result_return_option_count",
+            value: String(draft.returnFlightOptions.count)
+        )
+        trackCapture(
+            "pinyata_result_return_options",
+            value: draft.returnFlightOptions
+                .map(\.displayNumber)
+                .joined(separator: ",")
+        )
+        trackCapture(
+            "pinyata_result_explicit_flight_numbers",
+            value: draft.explicitFlightNumbers.joined(separator: ",")
+        )
+        trackCapture(
+            "pinyata_result_booking_evidence_text",
+            value: draft.bookingEvidenceText
+        )
+        trackAutomatic(
+            "pinyata_result_booking_was_screenshot",
+            value: String(draft.bookingWasScreenshot)
+        )
+    }
+
+    private static func pinyataInputSourceValue(
+        _ source: PinyataMagicInputSource
+    ) -> String {
+        switch source {
+        case .text: "text"
+        case .screenshot: "screenshot"
+        }
+    }
+
+    private static func pinyataFlightSourceValue(
+        _ source: PinyataFlightSource
+    ) -> String {
+        switch source {
+        case .none: "none"
+        case .predicted: "predicted"
+        case .screenshot: "screenshot"
+        case .confirmed: "confirmed"
+        }
+    }
+
+    private static func analyticsFieldName(_ value: String) -> String {
+        value
+            .lowercased()
+            .replacingOccurrences(of: " ", with: "_")
+            .filter { $0.isLetter || $0.isNumber || $0 == "_" }
+    }
+
+    private static func pinyataDraftDifferences(
+        from old: PinyataMagicDraft,
+        to new: PinyataMagicDraft
+    ) -> [(field: String, before: String, after: String)] {
+        var result: [(field: String, before: String, after: String)] = []
+        func append(_ field: String, _ before: String, _ after: String) {
+            guard before != after else { return }
+            result.append((field, before, after))
+        }
+
+        append("title", old.title, new.title)
+        append("category", old.category.rawValue, new.category.rawValue)
+        append("start_date", old.startDate, new.startDate)
+        append("start_time", old.startTime, new.startTime)
+        append("end_date", old.endDate, new.endDate)
+        append(
+            "repeats_yearly",
+            String(old.repeatsYearly),
+            String(new.repeatsYearly)
+        )
+        append("theme", old.theme.rawValue, new.theme.rawValue)
+        append("note", old.note, new.note)
+        append("departure_airport", old.departureAirport, new.departureAirport)
+        append("arrival_airport", old.arrivalAirport, new.arrivalAirport)
+        append("outbound_airline", old.airline, new.airline)
+        append("outbound_flight", old.outboundFlight, new.outboundFlight)
+        append("return_airline", old.returnAirline, new.returnAirline)
+        append("return_flight", old.returnFlight, new.returnFlight)
+        append("destination", old.destination, new.destination)
+        append(
+            "reminder_cadence",
+            old.notificationSettings.cadence.rawValue,
+            new.notificationSettings.cadence.rawValue
+        )
+        append(
+            "reminder_time",
+            "\(old.notificationSettings.hour):\(old.notificationSettings.minute)",
+            "\(new.notificationSettings.hour):\(new.notificationSettings.minute)"
+        )
+        append(
+            "flight_verification",
+            old.flightVerification.analyticsValue,
+            new.flightVerification.analyticsValue
+        )
+        return result
+    }
+
     static func trackCountdownCreated(_ event: CountdownEvent) {
-        trackCapture("countdown_created", value: event.category.rawValue)
+        trackAutomatic("countdown_created", value: event.category.rawValue)
+        trackCompletion(.countdownCreated)
         trackCountdownState(event)
         if let tripID = event.holidayExtrasTripID {
             trackAutomatic(
                 "holiday_extras_trip_created",
                 value: tripID
             )
+            trackCompletion(.holidayExtrasTripCreated)
         }
     }
 
     static func trackCountdownEdited(_ event: CountdownEvent) {
         trackCapture("countdown_edited", value: event.category.rawValue)
+        trackCompletion(.countdownEdited)
         trackCountdownState(event)
     }
 
@@ -291,6 +721,8 @@ enum CountdownAnalytics {
     static func trackHolidayExtrasLinked(email: String, tripID: String) {
         trackAutomatic("holiday_extras_linked", value: "true")
         trackAutomatic("holiday_extras_trip_created", value: tripID)
+        trackCompletion(.holidayExtrasTripCreated)
+        trackCompletion(.holidayExtrasTripLinked)
         trackHolidayExtrasIdentity(email: email, tripID: tripID)
     }
 
