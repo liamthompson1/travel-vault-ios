@@ -331,6 +331,32 @@ final class HolidayExtrasAccountServiceTests: XCTestCase {
         XCTAssertTrue(query.contains(#"campaign: "countdown_app""#))
     }
 
+    func testGetsTravellerUserExternalIDForOrionIdentity() async throws {
+        let recorder = RequestRecorder()
+        let service = HolidayExtrasAccountService(
+            endpoint: endpoint,
+            apiKey: "test-key"
+        ) { [endpoint] request in
+            recorder.append(request)
+            let body = #"{"data":{"viewer":{"userExtId":"hx-user-ext-123"}}}"#
+            return (Data(body.utf8), Self.httpResponse(url: endpoint))
+        }
+
+        let userExternalID = try await service.userExternalID(
+            idToken: "firebase-id-token"
+        )
+
+        XCTAssertEqual(userExternalID, "hx-user-ext-123")
+        let request = try XCTUnwrap(recorder.values.last)
+        XCTAssertEqual(
+            request.value(forHTTPHeaderField: "Authorization"),
+            "Bearer firebase-id-token"
+        )
+        let query = try Self.query(from: request)
+        XCTAssertTrue(query.contains("viewer: getTraveller"))
+        XCTAssertTrue(query.contains("userExtId"))
+    }
+
     private func makeService(response body: String) -> HolidayExtrasAccountService {
         HolidayExtrasAccountService(
             endpoint: endpoint,

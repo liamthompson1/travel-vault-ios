@@ -105,6 +105,12 @@ public enum HEHAAnalytics {
         handlers.forEach { $0.identify(id) }
     }
 
+    public static func identifyAndWait(_ id: String?) async {
+        for handler in handlers {
+            await handler.identifyAndWait(id)
+        }
+    }
+
     // MARK: - Agent code
 
     /// Overrides the session agent code from a raw string (e.g. an affiliate

@@ -15,6 +15,7 @@ protocol OrionAPIMapper: Sendable {
 final class OrionAPIMapperImpl: OrionAPIMapper {
 
     private let environment: OrionEnvironment
+    private let serviceName: String
 
     private var bundleId: String {
         Bundle.main.bundleIdentifier ?? "com.holidayextras.orion"
@@ -28,8 +29,12 @@ final class OrionAPIMapperImpl: OrionAPIMapper {
         }
     }
 
-    init(environment: OrionEnvironment) {
+    init(
+        environment: OrionEnvironment,
+        serviceName: String = "hxmobileapp"
+    ) {
         self.environment = environment
+        self.serviceName = serviceName
     }
 
     func toBody(_ analyticsEvent: OrionAnalyticsEvent, isCache: Bool) -> OrionEventBody {
@@ -48,6 +53,7 @@ final class OrionAPIMapperImpl: OrionAPIMapper {
     private func createMetadataBody(forEvent event: OrionAnalyticsEvent) -> OrionEventMetaBody {
         let eventBody = OrionEventMetaEventBody(
             type: event.event.type,
+            service: serviceName,
             organisation: event.language.organization,
             environment: environment.toBody(),
             schemaVersion: event.schemaVersion,

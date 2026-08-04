@@ -11,6 +11,7 @@ import Foundation
 
 public enum OrionEventPageSystem: String, Codable, Sendable {
     case account
+    case countdownApp = "countdownapp"
     case easterEgg = "easter_egg"
     case landing
     case manageBooking = "manage_booking"

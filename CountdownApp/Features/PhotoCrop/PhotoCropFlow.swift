@@ -174,6 +174,7 @@ struct PhotoCropFlow: View {
                             "photo_crop_saved",
                             value: stage.analyticsValue
                         )
+                        CountdownAnalytics.trackCompletion(.photoCropSaved)
                         onSave(countdownCrop.clamped, widgetCrop.clamped)
                         dismiss()
                     }
@@ -183,6 +184,7 @@ struct PhotoCropFlow: View {
                         .fullWidthTapTarget()
                 }
                 .buttonStyle(.glassProminent)
+                .tint(.pinyataPurple)
                 .accessibilityIdentifier(stage.buttonIdentifier)
             }
             .padding(.horizontal, 20)

@@ -69,6 +69,49 @@ actor PublicTravelAPI {
         departureDate: Date
     ) async throws -> [PublicFlight] {
 #if DEBUG
+        if ProcessInfo.processInfo.environment[
+            "COUNTDOWN_UI_TEST_PINYATA_PARIS"
+        ] == "1" {
+            return [
+                origin.uppercased() == "CDG"
+                    ? .uiTestParisReturnFixture(
+                        destination: destination ?? "LGW",
+                        departureDate: departureDate
+                    )
+                    : .uiTestParisOutboundFixture(
+                        origin: origin,
+                        departureDate: departureDate
+                    )
+            ]
+        }
+        if ProcessInfo.processInfo.environment[
+            "COUNTDOWN_UI_TEST_PINYATA_ICELAND"
+        ] == "1" {
+            return [
+                origin.uppercased() == "KEF"
+                    ? .uiTestIcelandReturnFixture(
+                        destination: destination ?? "LGW",
+                        departureDate: departureDate
+                    )
+                    : .uiTestIcelandOutboundFixture(
+                        origin: origin,
+                        departureDate: departureDate
+                    )
+            ]
+        }
+        if ProcessInfo.processInfo.environment["COUNTDOWN_UI_TEST_PINYATA_MAGIC"] == "1" {
+            return [
+                origin.uppercased() == "BCN"
+                    ? .uiTestBarcelonaReturnFixture(
+                        destination: destination ?? "LGW",
+                        departureDate: departureDate
+                    )
+                    : .uiTestBarcelonaOutboundFixture(
+                        origin: origin,
+                        departureDate: departureDate
+                    )
+            ]
+        }
         if ProcessInfo.processInfo.environment["COUNTDOWN_UI_TEST_FLIGHTS"] == "1" {
             return [
                 destination == nil
@@ -489,6 +532,210 @@ private struct TravellerFlightResult: Decodable {
 
 #if DEBUG
 private extension PublicFlight {
+    static func uiTestParisOutboundFixture(
+        origin: String,
+        departureDate: Date
+    ) -> PublicFlight {
+        let date = PublicTravelDateFormatter.string(from: departureDate)
+        return PublicFlight(
+            flight: FlightInfo(
+                reference: "ui-test-af1381",
+                code: "AF1381",
+                number: "1381",
+                carrier: Carrier(code: "AF", name: "Air France", tailfinImage: nil)
+            ),
+            departure: AirportSchedule(
+                airportIATA: origin.uppercased(),
+                airportName: "Gatwick",
+                city: "London",
+                country: "United Kingdom",
+                date: date,
+                time: "06:15",
+                terminal: "S"
+            ),
+            arrival: AirportSchedule(
+                airportIATA: "CDG",
+                airportName: "Charles de Gaulle",
+                city: "Paris",
+                country: "France",
+                date: date,
+                time: "08:35",
+                terminal: "2E"
+            ),
+            info: FlightMeta(elapsed: 80)
+        )
+    }
+
+    static func uiTestParisReturnFixture(
+        destination: String,
+        departureDate: Date
+    ) -> PublicFlight {
+        let date = PublicTravelDateFormatter.string(from: departureDate)
+        return PublicFlight(
+            flight: FlightInfo(
+                reference: "ui-test-af1180",
+                code: "AF1180",
+                number: "1180",
+                carrier: Carrier(code: "AF", name: "Air France", tailfinImage: nil)
+            ),
+            departure: AirportSchedule(
+                airportIATA: "CDG",
+                airportName: "Charles de Gaulle",
+                city: "Paris",
+                country: "France",
+                date: date,
+                time: "18:10",
+                terminal: "2E"
+            ),
+            arrival: AirportSchedule(
+                airportIATA: destination.uppercased(),
+                airportName: "Gatwick",
+                city: "London",
+                country: "United Kingdom",
+                date: date,
+                time: "18:25",
+                terminal: "S"
+            ),
+            info: FlightMeta(elapsed: 75)
+        )
+    }
+
+    static func uiTestIcelandOutboundFixture(
+        origin: String,
+        departureDate: Date
+    ) -> PublicFlight {
+        let date = PublicTravelDateFormatter.string(from: departureDate)
+        return PublicFlight(
+            flight: FlightInfo(
+                reference: "ui-test-fi471",
+                code: "FI471",
+                number: "471",
+                carrier: Carrier(code: "FI", name: "Icelandair", tailfinImage: nil)
+            ),
+            departure: AirportSchedule(
+                airportIATA: origin.uppercased(),
+                airportName: "Gatwick",
+                city: "London",
+                country: "United Kingdom",
+                date: date,
+                time: "13:05",
+                terminal: "N"
+            ),
+            arrival: AirportSchedule(
+                airportIATA: "KEF",
+                airportName: "Keflavík International",
+                city: "Reykjavík",
+                country: "Iceland",
+                date: date,
+                time: "15:20",
+                terminal: nil
+            ),
+            info: FlightMeta(elapsed: 195)
+        )
+    }
+
+    static func uiTestIcelandReturnFixture(
+        destination: String,
+        departureDate: Date
+    ) -> PublicFlight {
+        let date = PublicTravelDateFormatter.string(from: departureDate)
+        return PublicFlight(
+            flight: FlightInfo(
+                reference: "ui-test-fi470",
+                code: "FI470",
+                number: "470",
+                carrier: Carrier(code: "FI", name: "Icelandair", tailfinImage: nil)
+            ),
+            departure: AirportSchedule(
+                airportIATA: "KEF",
+                airportName: "Keflavík International",
+                city: "Reykjavík",
+                country: "Iceland",
+                date: date,
+                time: "07:35",
+                terminal: nil
+            ),
+            arrival: AirportSchedule(
+                airportIATA: destination.uppercased(),
+                airportName: "Gatwick",
+                city: "London",
+                country: "United Kingdom",
+                date: date,
+                time: "11:45",
+                terminal: "N"
+            ),
+            info: FlightMeta(elapsed: 190)
+        )
+    }
+
+    static func uiTestBarcelonaOutboundFixture(
+        origin: String,
+        departureDate: Date
+    ) -> PublicFlight {
+        let date = PublicTravelDateFormatter.string(from: departureDate)
+        return PublicFlight(
+            flight: FlightInfo(
+                reference: "ui-test-vy7821",
+                code: "VY7821",
+                number: "7821",
+                carrier: Carrier(code: "VY", name: "Vueling", tailfinImage: nil)
+            ),
+            departure: AirportSchedule(
+                airportIATA: origin.uppercased(),
+                airportName: "Gatwick",
+                city: "London",
+                country: "United Kingdom",
+                date: date,
+                time: "09:10",
+                terminal: "S"
+            ),
+            arrival: AirportSchedule(
+                airportIATA: "BCN",
+                airportName: "Barcelona–El Prat",
+                city: "Barcelona",
+                country: "Spain",
+                date: date,
+                time: "12:20",
+                terminal: "1"
+            ),
+            info: FlightMeta(elapsed: 130)
+        )
+    }
+
+    static func uiTestBarcelonaReturnFixture(
+        destination: String,
+        departureDate: Date
+    ) -> PublicFlight {
+        let date = PublicTravelDateFormatter.string(from: departureDate)
+        return PublicFlight(
+            flight: FlightInfo(
+                reference: "ui-test-vy7820",
+                code: "VY7820",
+                number: "7820",
+                carrier: Carrier(code: "VY", name: "Vueling", tailfinImage: nil)
+            ),
+            departure: AirportSchedule(
+                airportIATA: "BCN",
+                airportName: "Barcelona–El Prat",
+                city: "Barcelona",
+                country: "Spain",
+                date: date,
+                time: "18:25",
+                terminal: "1"
+            ),
+            arrival: AirportSchedule(
+                airportIATA: destination.uppercased(),
+                airportName: "Gatwick",
+                city: "London",
+                country: "United Kingdom",
+                date: date,
+                time: "19:45",
+                terminal: "S"
+            ),
+            info: FlightMeta(elapsed: 140)
+        )
+    }
+
     static func uiTestOutboundFixture(origin: String, departureDate: Date) -> PublicFlight {
         let date = PublicTravelDateFormatter.string(from: departureDate)
         return PublicFlight(

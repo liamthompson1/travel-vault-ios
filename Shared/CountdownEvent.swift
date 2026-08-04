@@ -370,6 +370,7 @@ struct TravelDetails: Codable, Hashable, Sendable {
     var returnAirline: String?
     var returnFlightNumber: String?
     var inboundFlightReference: String?
+    var flightsArePredicted: Bool?
 
     init(
         departureAirport: String,
@@ -380,7 +381,8 @@ struct TravelDetails: Codable, Hashable, Sendable {
         flightReference: String? = nil,
         returnAirline: String? = nil,
         returnFlightNumber: String? = nil,
-        inboundFlightReference: String? = nil
+        inboundFlightReference: String? = nil,
+        flightsArePredicted: Bool? = nil
     ) {
         self.departureAirport = departureAirport
         self.arrivalAirport = arrivalAirport
@@ -391,6 +393,7 @@ struct TravelDetails: Codable, Hashable, Sendable {
         self.returnAirline = returnAirline
         self.returnFlightNumber = returnFlightNumber
         self.inboundFlightReference = inboundFlightReference
+        self.flightsArePredicted = flightsArePredicted
     }
 
     var routeText: String? {

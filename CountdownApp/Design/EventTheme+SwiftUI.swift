@@ -1,6 +1,14 @@
 import SwiftUI
 import UIKit
 
+extension Color {
+    static let pinyataPurple = Color(
+        red: 84.0 / 255.0,
+        green: 46.0 / 255.0,
+        blue: 145.0 / 255.0
+    )
+}
+
 @MainActor
 enum CountdownTypography {
     static func configureUIKit() {

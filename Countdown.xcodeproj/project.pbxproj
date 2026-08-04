@@ -31,10 +31,12 @@
 		590717BED1D5D82172037F00 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 787D10F7B21EB39AB95AA49A /* Assets.xcassets */; };
 		598B1D18C3CD947774C5656A /* SharedEventStorage.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2BD9F94EB8EBAB2411A1E3B /* SharedEventStorage.swift */; };
 		63B0543E6C34307441864FCF /* PhotoCropFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = F51EC4D3608993D657F1B16A /* PhotoCropFlow.swift */; };
+		63C1E65BB531C1F396523D1D /* PinyataMagicService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2258E0725A2F8B8999638F45 /* PinyataMagicService.swift */; };
 		6C514E3B42D543FC39827510 /* CountdownEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9758579CE36D90F6D3AB1D3F /* CountdownEvent.swift */; };
 		6E036E04B8B65D5CE8775956 /* HolidayExtrasAccountServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7C204C750DED2F522B127D9 /* HolidayExtrasAccountServiceTests.swift */; };
 		7C28CD5A4E39496933FAA38D /* EventDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 73EBEE13D7DFC66D7610A685 /* EventDetailView.swift */; };
 		812B86949F9AC659C7860449 /* CountdownWidgetLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 334A71EF359BDB6197EE0E7F /* CountdownWidgetLayoutTests.swift */; };
+		8D542B6A4C270BBCA3B335E3 /* PinyataMagicServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 24108CF137DDFDFEBB9AED44 /* PinyataMagicServiceTests.swift */; };
 		8D8B9F2C7D24378D5AA5145C /* EventImageCropTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06A20D696885DA81104D2DB0 /* EventImageCropTests.swift */; };
 		8EFFF07BF0BEF0FD853A4E86 /* SharePreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48B62775F3E7B769FCCECA2C /* SharePreviewView.swift */; };
 		98FC5FE209E8D79DC6F0A2F5 /* PublicTravelAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A76EAAFB3A8DB2174C143FF /* PublicTravelAPI.swift */; };
@@ -57,6 +59,7 @@
 		D6047097A852A86D30A45076 /* HEHAAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = 963C786C52A8CD07B673A5B0 /* HEHAAnalytics */; };
 		E66F04F0A8E449EB09B5628F /* EventImageCrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86197062B8275EE917101BE9 /* EventImageCrop.swift */; };
 		E85C32990B99297F9270FC6D /* EventImageCrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86197062B8275EE917101BE9 /* EventImageCrop.swift */; };
+		E873501FF48594CE81A7E766 /* PinyataMagicViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 611F105636B0588AE23CEF78 /* PinyataMagicViews.swift */; };
 		F2E979878E0CEB168CD9FDED /* CountdownWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2076471679E4C02E104242B6 /* CountdownWidgetView.swift */; };
 		F2F96910AFDCE86323CF2D1B /* HolidayExtrasTripLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48D686FD1727571ECAE10B64 /* HolidayExtrasTripLink.swift */; };
 		F3045D0011245E949274EAEE /* WidgetInstallationMonitor.swift in Sources */ = {isa = PBXBuildFile; fileRef = BADE9944239D2DB06C5A8865 /* WidgetInstallationMonitor.swift */; };
@@ -116,6 +119,8 @@
 		1B886E6C01F739FD3202C52B /* ActivityView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityView.swift; sourceTree = "<group>"; };
 		1C4DF780352225230409DEC4 /* CountdownWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownWidget.swift; sourceTree = "<group>"; };
 		2076471679E4C02E104242B6 /* CountdownWidgetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownWidgetView.swift; sourceTree = "<group>"; };
+		2258E0725A2F8B8999638F45 /* PinyataMagicService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinyataMagicService.swift; sourceTree = "<group>"; };
+		24108CF137DDFDFEBB9AED44 /* PinyataMagicServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinyataMagicServiceTests.swift; sourceTree = "<group>"; };
 		2B7A8A50A8E1475C813AB679 /* CountdownAppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownAppDelegate.swift; sourceTree = "<group>"; };
 		2E23D07B884735A8B92E5E9C /* RootTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootTabView.swift; sourceTree = "<group>"; };
 		32B60F46EC6D04779DDDE940 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -126,6 +131,7 @@
 		50F90CCFC774D95C5C0A9A12 /* CountdownWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CountdownWidget.entitlements; sourceTree = "<group>"; };
 		588671671E563ADAADEAB109 /* HolidayExtrasAccountService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HolidayExtrasAccountService.swift; sourceTree = "<group>"; };
 		5D818AC0C23950A66877C249 /* EventStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EventStore.swift; sourceTree = "<group>"; };
+		611F105636B0588AE23CEF78 /* PinyataMagicViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PinyataMagicViews.swift; sourceTree = "<group>"; };
 		64C6675F0E138BC197E1DA3E /* EventTheme+SwiftUI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "EventTheme+SwiftUI.swift"; sourceTree = "<group>"; };
 		6A3E46A96DC1519444110999 /* NewCountdownWizard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewCountdownWizard.swift; sourceTree = "<group>"; };
 		700E15F227B4EEF5979C8CA1 /* HEHAAnalytics */ = {isa = PBXFileReference; lastKnownFileType = folder; name = HEHAAnalytics; path = Packages/HEHAAnalytics; sourceTree = SOURCE_ROOT; };
@@ -179,6 +185,7 @@
 				D6D96113EF5C012723F82EE9 /* HolidayExtras */,
 				B521862AA56EC6B62A012E5C /* Home */,
 				6018A02464B6BC1D3D52B312 /* PhotoCrop */,
+				AC1A5B37975B5599B0919C3D /* PinyataMagic */,
 				A7EFE13B7B0E53E7DE5DA985 /* Sharing */,
 				FE577EACC26B3E1A1D4A2721 /* WidgetPromotion */,
 				489F9BB3A4174D2F6619D6C2 /* Wizard */,
@@ -206,6 +213,7 @@
 				A18728075EAB6C5D5BFC421C /* HolidayExtrasAppLinkTests.swift */,
 				75C9CE949754F028699194EE /* HolidayExtrasAuthSessionTests.swift */,
 				BFEB64B4E9052CF39BA90A9A /* LocalNotificationServiceTests.swift */,
+				24108CF137DDFDFEBB9AED44 /* PinyataMagicServiceTests.swift */,
 				1398FD0B3BF1FCA7B36CAA54 /* PublicTravelAPITests.swift */,
 				A9F4689ADECEE24FA53D0E57 /* RecentFlightSelectionStoreTests.swift */,
 				193D02810BCBB768D720DAE8 /* ShareImageRendererTests.swift */,
@@ -294,6 +302,7 @@
 				588671671E563ADAADEAB109 /* HolidayExtrasAccountService.swift */,
 				0777FD9811FCD7A904EB1180 /* HolidayExtrasAuthSession.swift */,
 				892D1045842CCAACF50A940D /* LocalNotificationService.swift */,
+				2258E0725A2F8B8999638F45 /* PinyataMagicService.swift */,
 				9A76EAAFB3A8DB2174C143FF /* PublicTravelAPI.swift */,
 				DBA19D9CD5DDFF1CA0004639 /* RecentFlightSelectionStore.swift */,
 				BADE9944239D2DB06C5A8865 /* WidgetInstallationMonitor.swift */,
@@ -319,6 +328,14 @@
 				48B62775F3E7B769FCCECA2C /* SharePreviewView.swift */,
 			);
 			path = Sharing;
+			sourceTree = "<group>";
+		};
+		AC1A5B37975B5599B0919C3D /* PinyataMagic */ = {
+			isa = PBXGroup;
+			children = (
+				611F105636B0588AE23CEF78 /* PinyataMagicViews.swift */,
+			);
+			path = PinyataMagic;
 			sourceTree = "<group>";
 		};
 		B521862AA56EC6B62A012E5C /* Home */ = {
@@ -588,6 +605,7 @@
 				51B890FF5C979C65CA5A9EA2 /* HolidayExtrasAppLinkTests.swift in Sources */,
 				9DD11F62A890D148131DACCD /* HolidayExtrasAuthSessionTests.swift in Sources */,
 				C3021EA8BB2A7CE6F294E3D1 /* LocalNotificationServiceTests.swift in Sources */,
+				8D542B6A4C270BBCA3B335E3 /* PinyataMagicServiceTests.swift in Sources */,
 				3F1C6B678156F25664E39CB9 /* PublicTravelAPITests.swift in Sources */,
 				292B736E8AF98528A615A97C /* RecentFlightSelectionStoreTests.swift in Sources */,
 				C8C8726D50CD0513B4B912D5 /* ShareImageRendererTests.swift in Sources */,
@@ -652,6 +670,8 @@
 				5658F087621F2CB6D70C0A95 /* LocalNotificationService.swift in Sources */,
 				2C4AF12DD7B21623015CA651 /* NewCountdownWizard.swift in Sources */,
 				63B0543E6C34307441864FCF /* PhotoCropFlow.swift in Sources */,
+				63C1E65BB531C1F396523D1D /* PinyataMagicService.swift in Sources */,
+				E873501FF48594CE81A7E766 /* PinyataMagicViews.swift in Sources */,
 				98FC5FE209E8D79DC6F0A2F5 /* PublicTravelAPI.swift in Sources */,
 				B7BC8D66F0C8B249C309FCE9 /* RecentFlightSelectionStore.swift in Sources */,
 				9B1B100D4DDFC26E8E2758EE /* RootTabView.swift in Sources */,
