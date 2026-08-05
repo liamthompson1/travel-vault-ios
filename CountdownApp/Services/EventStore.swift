@@ -14,7 +14,13 @@ final class EventStore {
 
     init(storage: SharedEventStorage = .shared) {
         self.storage = storage
-        let savedEvents = storage.loadEvents()
+        var savedEvents = storage.loadEvents()
+        if savedEvents.isEmpty {
+            _ = LegacyCountdownMigration().migrate(
+                into: &savedEvents,
+                storage: storage
+            )
+        }
 
         if savedEvents.isEmpty, !storage.didCreateInitialEvent {
             let target = Calendar.current.date(byAdding: .day, value: 90, to: .now) ?? .now
