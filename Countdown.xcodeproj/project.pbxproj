@@ -57,6 +57,7 @@
 		D15C8BDD2408D101B93F2687 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 787D10F7B21EB39AB95AA49A /* Assets.xcassets */; };
 		D547B55BBDED22947A428429 /* HomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F71B8CD0B36B70AF64A7F679 /* HomeView.swift */; };
 		D6047097A852A86D30A45076 /* HEHAAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = 963C786C52A8CD07B673A5B0 /* HEHAAnalytics */; };
+		D924B15510F6BE1708A50877 /* LegacyCountdownMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB92C86A074AB353448543EA /* LegacyCountdownMigrationTests.swift */; };
 		E66F04F0A8E449EB09B5628F /* EventImageCrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86197062B8275EE917101BE9 /* EventImageCrop.swift */; };
 		E85C32990B99297F9270FC6D /* EventImageCrop.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86197062B8275EE917101BE9 /* EventImageCrop.swift */; };
 		F2E979878E0CEB168CD9FDED /* CountdownWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2076471679E4C02E104242B6 /* CountdownWidgetView.swift */; };
@@ -149,6 +150,7 @@
 		A7C204C750DED2F522B127D9 /* HolidayExtrasAccountServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HolidayExtrasAccountServiceTests.swift; sourceTree = "<group>"; };
 		A95FB7404EAB8DEC398285B7 /* CountdownApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownApp.swift; sourceTree = "<group>"; };
 		A9F4689ADECEE24FA53D0E57 /* RecentFlightSelectionStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecentFlightSelectionStoreTests.swift; sourceTree = "<group>"; };
+		AB92C86A074AB353448543EA /* LegacyCountdownMigrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyCountdownMigrationTests.swift; sourceTree = "<group>"; };
 		B34FA749407DD875CD779058 /* CountdownOTPInputField.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CountdownOTPInputField.swift; sourceTree = "<group>"; };
 		BADE9944239D2DB06C5A8865 /* WidgetInstallationMonitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetInstallationMonitor.swift; sourceTree = "<group>"; };
 		BFEB64B4E9052CF39BA90A9A /* LocalNotificationServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNotificationServiceTests.swift; sourceTree = "<group>"; };
@@ -209,6 +211,7 @@
 				A7C204C750DED2F522B127D9 /* HolidayExtrasAccountServiceTests.swift */,
 				A18728075EAB6C5D5BFC421C /* HolidayExtrasAppLinkTests.swift */,
 				75C9CE949754F028699194EE /* HolidayExtrasAuthSessionTests.swift */,
+				AB92C86A074AB353448543EA /* LegacyCountdownMigrationTests.swift */,
 				BFEB64B4E9052CF39BA90A9A /* LocalNotificationServiceTests.swift */,
 				1398FD0B3BF1FCA7B36CAA54 /* PublicTravelAPITests.swift */,
 				A9F4689ADECEE24FA53D0E57 /* RecentFlightSelectionStoreTests.swift */,
@@ -593,6 +596,7 @@
 				6E036E04B8B65D5CE8775956 /* HolidayExtrasAccountServiceTests.swift in Sources */,
 				51B890FF5C979C65CA5A9EA2 /* HolidayExtrasAppLinkTests.swift in Sources */,
 				9DD11F62A890D148131DACCD /* HolidayExtrasAuthSessionTests.swift in Sources */,
+				D924B15510F6BE1708A50877 /* LegacyCountdownMigrationTests.swift in Sources */,
 				C3021EA8BB2A7CE6F294E3D1 /* LocalNotificationServiceTests.swift in Sources */,
 				3F1C6B678156F25664E39CB9 /* PublicTravelAPITests.swift in Sources */,
 				292B736E8AF98528A615A97C /* RecentFlightSelectionStoreTests.swift in Sources */,

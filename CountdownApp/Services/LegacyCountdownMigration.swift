@@ -1,9 +1,15 @@
 import Foundation
 
+struct LegacyCountdown: Equatable, Sendable {
+    let id: String
+    let title: String
+    let type: String
+    let targetDate: Date
+    var imageFilename: String?
+}
+
 struct LegacyCountdownMigration {
     private static let countdownsKey = "countdowns"
-    private static let migratedIDsKey = "countdown.migrated-flutter-ids.v1"
-    private static let migratedEventIDsKey = "countdown.migrated-flutter-event-ids.v1"
 
     private struct LegacyJSONCountdown: Decodable {
         let id: String
@@ -12,134 +18,71 @@ struct LegacyCountdownMigration {
         let startTime: String
     }
 
-    private struct LegacyCountdown {
-        let id: String
-        let title: String
-        let type: String
-        let targetDate: Date
-        var imageFilename: String?
+    static func shouldRun(
+        for events: [CountdownEvent],
+        didInitializeNativeStorage: Bool
+    ) -> Bool {
+        events.isEmpty && !didInitializeNativeStorage
     }
 
     func migrate(
         into existingEvents: inout [CountdownEvent],
         storage: SharedEventStorage,
         now: Date = .now
-    ) -> String {
-        let defaults = UserDefaults(
-            suiteName: SharedEventStorage.appGroupIdentifier
-        ) ?? .standard
-
-        let jsonCountdowns = Self.readJSONCountdowns(from: defaults)
-        let hiveResult = try? LegacyHiveCountdownReader().readFromDocuments()
-        let countdowns = Self.merge(
+    ) {
+        guard Self.shouldRun(
+            for: existingEvents,
+            didInitializeNativeStorage: storage.didCreateInitialEvent
+        ),
+              let defaults = UserDefaults(
+                suiteName: SharedEventStorage.appGroupIdentifier
+              ) else { return }
+        let jsonCountdowns = Self.decodeJSON(defaults.string(forKey: Self.countdownsKey))
+        let hiveCountdowns = (try? LegacyHiveCountdownReader().readFromDocuments().countdowns) ?? []
+        let activeCountdowns = Self.merge(
             jsonCountdowns: jsonCountdowns,
-            hiveCountdowns: hiveResult?.countdowns ?? []
+            hiveCountdowns: hiveCountdowns
         )
-
-        guard !countdowns.isEmpty else {
-            return "No Flutter countdowns could be decoded from JSON or Hive."
+        .filter { $0.targetDate > now }
+        .sorted {
+            if $0.targetDate == $1.targetDate { return $0.id < $1.id }
+            return $0.targetDate < $1.targetDate
         }
 
-        let activeCountdowns = countdowns.filter { $0.targetDate > now }
-        let migratedIDs = Set(defaults.stringArray(forKey: Self.migratedIDsKey) ?? [])
-        var migratedEventIDs = defaults.dictionary(forKey: Self.migratedEventIDsKey)
-            as? [String: String] ?? [:]
-        var mergedEvents = existingEvents
-        var importedCount = 0
-        var importedPhotoCount = 0
-        var failedPhotoCount = 0
+        guard !activeCountdowns.isEmpty else { return }
 
-        for countdown in activeCountdowns {
-            let eventIndex = Self.existingEventIndex(
-                for: countdown,
-                events: mergedEvents,
-                migratedEventIDs: migratedEventIDs
+        var importedEvents: [CountdownEvent] = []
+        var savedImageFilenames: [String] = []
+        importedEvents.reserveCapacity(activeCountdowns.count)
+
+        for (index, countdown) in activeCountdowns.enumerated() {
+            let eventID = UUID()
+            var event = Self.makeEvent(
+                from: countdown,
+                id: eventID,
+                isFeatured: index == 0
             )
 
-            if let eventIndex {
-                migratedEventIDs[countdown.id] = mergedEvents[eventIndex].id.uuidString
-                if mergedEvents[eventIndex].imageFilename == nil,
-                   countdown.imageFilename != nil {
-                    if let savedFilename = Self.importImage(
-                        named: countdown.imageFilename,
-                        for: mergedEvents[eventIndex].id,
-                        storage: storage
-                    ) {
-                        mergedEvents[eventIndex].imageFilename = savedFilename
-                        importedPhotoCount += 1
-                    } else {
-                        failedPhotoCount += 1
-                    }
-                }
-                continue
+            if let imageData = Self.legacyImageData(named: countdown.imageFilename),
+               let filename = try? storage.saveImage(imageData, for: eventID) {
+                event.imageFilename = filename
+                savedImageFilenames.append(filename)
             }
-
-            guard !migratedIDs.contains(countdown.id) else { continue }
-
-            let newID = UUID()
-            var event = CountdownEvent(
-                id: newID,
-                title: countdown.title,
-                targetDate: countdown.targetDate,
-                includesTime: !Self.isMidnight(countdown.targetDate),
-                category: Self.category(for: countdown.type),
-                theme: Self.theme(for: countdown.type),
-                isFeatured: !mergedEvents.contains(where: \.isFeatured)
-            )
-
-            if countdown.imageFilename != nil {
-                if let savedFilename = Self.importImage(
-                    named: countdown.imageFilename,
-                    for: newID,
-                    storage: storage
-                ) {
-                    event.imageFilename = savedFilename
-                    importedPhotoCount += 1
-                } else {
-                    failedPhotoCount += 1
-                }
-            }
-
-            mergedEvents.append(event)
-            migratedEventIDs[countdown.id] = newID.uuidString
-            importedCount += 1
-        }
-
-        guard mergedEvents != existingEvents else {
-            return Self.debugMessage(
-                activeCount: activeCountdowns.count,
-                importedCount: 0,
-                importedPhotoCount: 0,
-                failedPhotoCount: failedPhotoCount,
-                jsonCount: jsonCountdowns.count,
-                hiveResult: hiveResult
-            )
+            importedEvents.append(event)
         }
 
         do {
-            try storage.saveEvents(mergedEvents)
-            existingEvents = mergedEvents
-            defaults.set(
-                Array(migratedIDs.union(activeCountdowns.map(\.id))),
-                forKey: Self.migratedIDsKey
-            )
-            defaults.set(migratedEventIDs, forKey: Self.migratedEventIDsKey)
-            return Self.debugMessage(
-                activeCount: activeCountdowns.count,
-                importedCount: importedCount,
-                importedPhotoCount: importedPhotoCount,
-                failedPhotoCount: failedPhotoCount,
-                jsonCount: jsonCountdowns.count,
-                hiveResult: hiveResult
-            )
+            try storage.saveEvents(importedEvents)
+            existingEvents = importedEvents
         } catch {
-            return "Found \(activeCountdowns.count) active Flutter countdown"
-                + "\(activeCountdowns.count == 1 ? "" : "s"), but could not save them."
+            for filename in savedImageFilenames {
+                storage.deleteImage(named: filename)
+            }
         }
     }
 
-    private static func readJSONCountdowns(from defaults: UserDefaults) -> [LegacyCountdown] {
-        guard let json = defaults.string(forKey: countdownsKey),
+    static func decodeJSON(_ json: String?) -> [LegacyCountdown] {
+        guard let json,
               let data = json.data(using: .utf8),
               let decoded = try? JSONDecoder().decode([LegacyJSONCountdown].self, from: data) else {
             return []
@@ -156,7 +99,7 @@ struct LegacyCountdownMigration {
         }
     }
 
-    private static func merge(
+    static func merge(
         jsonCountdowns: [LegacyCountdown],
         hiveCountdowns: [LegacyHiveCountdownRecord]
     ) -> [LegacyCountdown] {
@@ -181,69 +124,54 @@ struct LegacyCountdownMigration {
         return Array(byID.values)
     }
 
-    private static func existingEventIndex(
-        for countdown: LegacyCountdown,
-        events: [CountdownEvent],
-        migratedEventIDs: [String: String]
-    ) -> Int? {
-        if let idString = migratedEventIDs[countdown.id],
-           let eventID = UUID(uuidString: idString),
-           let index = events.firstIndex(where: { $0.id == eventID }) {
-            return index
-        }
-
-        let matchingIndices = events.indices.filter { index in
-            let event = events[index]
-            return event.title == countdown.title
-                && event.category == category(for: countdown.type)
-                && abs(event.targetDate.timeIntervalSince(countdown.targetDate)) < 1
-        }
-        return matchingIndices.count == 1 ? matchingIndices[0] : nil
+    static func makeEvents(
+        from countdowns: [LegacyCountdown],
+        now: Date
+    ) -> [CountdownEvent] {
+        countdowns
+            .filter { $0.targetDate > now }
+            .sorted {
+                if $0.targetDate == $1.targetDate { return $0.id < $1.id }
+                return $0.targetDate < $1.targetDate
+            }
+            .enumerated()
+            .map { index, countdown in
+                makeEvent(
+                    from: countdown,
+                    isFeatured: index == 0
+                )
+            }
     }
 
-    private static func importImage(
-        named filename: String?,
-        for eventID: UUID,
-        storage: SharedEventStorage
-    ) -> String? {
-        guard let filename else { return nil }
-        guard let documents = try? FileManager.default.url(
-            for: .documentDirectory,
-            in: .userDomainMask,
-            appropriateFor: nil,
-            create: false
-        ) else { return nil }
+    private static func makeEvent(
+        from countdown: LegacyCountdown,
+        id: UUID = UUID(),
+        isFeatured: Bool
+    ) -> CountdownEvent {
+        CountdownEvent(
+            id: id,
+            title: countdown.title,
+            targetDate: countdown.targetDate,
+            includesTime: !isMidnight(countdown.targetDate),
+            category: category(for: countdown.type),
+            theme: theme(for: countdown.type),
+            isFeatured: isFeatured
+        )
+    }
+
+    private static func legacyImageData(named filename: String?) -> Data? {
+        guard let filename,
+              let documents = try? FileManager.default.url(
+                for: .documentDirectory,
+                in: .userDomainMask,
+                appropriateFor: nil,
+                create: false
+              ) else { return nil }
 
         let safeFilename = URL(fileURLWithPath: filename).lastPathComponent
         let imageURL = documents.appendingPathComponent(safeFilename)
         guard let data = try? Data(contentsOf: imageURL), !data.isEmpty else { return nil }
-        return try? storage.saveImage(data, for: eventID)
-    }
-
-    private static func debugMessage(
-        activeCount: Int,
-        importedCount: Int,
-        importedPhotoCount: Int,
-        failedPhotoCount: Int,
-        jsonCount: Int,
-        hiveResult: LegacyHiveCountdownReadResult?
-    ) -> String {
-        let hiveSummary: String
-        if let hiveResult {
-            hiveSummary = "Hive decoded \(hiveResult.countdowns.count) countdown"
-                + "\(hiveResult.countdowns.count == 1 ? "" : "s")"
-                + (hiveResult.stoppedAtInvalidFrame ? " before an invalid frame" : "")
-                + "."
-        } else {
-            hiveSummary = "Hive data was unavailable or could not be decoded."
-        }
-
-        return "JSON decoded \(jsonCount). \(hiveSummary) "
-            + "Found \(activeCount) active; imported \(importedCount) countdown"
-            + "\(importedCount == 1 ? "" : "s") and \(importedPhotoCount) photo"
-            + "\(importedPhotoCount == 1 ? "" : "s")"
-            + (failedPhotoCount > 0 ? "; \(failedPhotoCount) photo file(s) were missing" : "")
-            + "."
+        return data
     }
 
     private static func category(for type: String) -> EventCategory {

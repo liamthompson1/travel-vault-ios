@@ -1,6 +1,6 @@
 import Foundation
 
-struct LegacyHiveCountdownRecord: Sendable {
+struct LegacyHiveCountdownRecord: Equatable, Sendable {
     let id: String
     let title: String
     let type: String
@@ -33,7 +33,7 @@ struct LegacyHiveCountdownReader {
         return try decode(data)
     }
 
-    private func decode(_ data: Data) throws -> LegacyHiveCountdownReadResult {
+    func decode(_ data: Data) throws -> LegacyHiveCountdownReadResult {
         var offset = 0
         var validFrameCount = 0
         var stoppedAtInvalidFrame = false
@@ -206,7 +206,7 @@ private struct HiveBinaryReader {
         case 0:
             return .null
         case 1:
-            return .integer(Int64(try readDouble()))
+            return .integer(try readInteger())
         case 2:
             return .double(try readDouble())
         case 3:
@@ -218,7 +218,7 @@ private struct HiveBinaryReader {
         case 6:
             let count = try readCount()
             return .list(try (0..<count).map { _ in
-                .integer(Int64(try readDouble()))
+                .integer(try readInteger())
             })
         case 7:
             let count = try readCount()
@@ -309,6 +309,16 @@ private struct HiveBinaryReader {
             bits |= UInt64(bytes[bytes.startIndex + index]) << UInt64(index * 8)
         }
         return Double(bitPattern: bits)
+    }
+
+    private mutating func readInteger() throws -> Int64 {
+        let value = try readDouble()
+        guard value.isFinite,
+              value >= Double(Int64.min),
+              value < Double(Int64.max) else {
+            throw HiveDecodeError.invalidValue
+        }
+        return Int64(value)
     }
 
     private mutating func take(_ count: Int) throws -> Data {

@@ -15,11 +15,17 @@ final class EventStore {
     init(storage: SharedEventStorage = .shared) {
         self.storage = storage
         var savedEvents = storage.loadEvents()
-        if savedEvents.isEmpty {
-            _ = LegacyCountdownMigration().migrate(
+        if LegacyCountdownMigration.shouldRun(
+            for: savedEvents,
+            didInitializeNativeStorage: storage.didCreateInitialEvent
+        ) {
+            LegacyCountdownMigration().migrate(
                 into: &savedEvents,
                 storage: storage
             )
+            if !savedEvents.isEmpty {
+                storage.didCreateInitialEvent = true
+            }
         }
 
         if savedEvents.isEmpty, !storage.didCreateInitialEvent {
