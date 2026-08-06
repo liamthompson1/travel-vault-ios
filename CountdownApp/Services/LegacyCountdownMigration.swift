@@ -39,28 +39,28 @@ struct LegacyCountdownMigration {
               ) else { return }
         let jsonCountdowns = Self.decodeJSON(defaults.string(forKey: Self.countdownsKey))
         let hiveCountdowns = (try? LegacyHiveCountdownReader().readFromDocuments().countdowns) ?? []
-        let activeCountdowns = Self.merge(
+        let countdowns = Self.merge(
             jsonCountdowns: jsonCountdowns,
             hiveCountdowns: hiveCountdowns
         )
-        .filter { $0.targetDate > now }
         .sorted {
             if $0.targetDate == $1.targetDate { return $0.id < $1.id }
             return $0.targetDate < $1.targetDate
         }
 
-        guard !activeCountdowns.isEmpty else { return }
+        guard !countdowns.isEmpty else { return }
 
         var importedEvents: [CountdownEvent] = []
         var savedImageFilenames: [String] = []
-        importedEvents.reserveCapacity(activeCountdowns.count)
+        let featuredIndex = Self.featuredIndex(in: countdowns, now: now)
+        importedEvents.reserveCapacity(countdowns.count)
 
-        for (index, countdown) in activeCountdowns.enumerated() {
+        for (index, countdown) in countdowns.enumerated() {
             let eventID = UUID()
             var event = Self.makeEvent(
                 from: countdown,
                 id: eventID,
-                isFeatured: index == 0
+                isFeatured: index == featuredIndex
             )
 
             if let imageData = Self.legacyImageData(named: countdown.imageFilename),
@@ -81,14 +81,20 @@ struct LegacyCountdownMigration {
         }
     }
 
-    static func decodeJSON(_ json: String?) -> [LegacyCountdown] {
+    static func decodeJSON(
+        _ json: String?,
+        timeZone: TimeZone = .current
+    ) -> [LegacyCountdown] {
         guard let json,
               let data = json.data(using: .utf8),
               let decoded = try? JSONDecoder().decode([LegacyJSONCountdown].self, from: data) else {
             return []
         }
         return decoded.compactMap { countdown in
-            guard let targetDate = parseFlutterDate(countdown.startTime) else { return nil }
+            guard let targetDate = parseFlutterDate(
+                countdown.startTime,
+                timeZone: timeZone
+            ) else { return nil }
             return LegacyCountdown(
                 id: countdown.id,
                 title: countdown.title,
@@ -128,19 +134,26 @@ struct LegacyCountdownMigration {
         from countdowns: [LegacyCountdown],
         now: Date
     ) -> [CountdownEvent] {
-        countdowns
-            .filter { $0.targetDate > now }
-            .sorted {
-                if $0.targetDate == $1.targetDate { return $0.id < $1.id }
-                return $0.targetDate < $1.targetDate
-            }
-            .enumerated()
-            .map { index, countdown in
-                makeEvent(
-                    from: countdown,
-                    isFeatured: index == 0
-                )
-            }
+        let sortedCountdowns = countdowns.sorted {
+            if $0.targetDate == $1.targetDate { return $0.id < $1.id }
+            return $0.targetDate < $1.targetDate
+        }
+        let featuredIndex = featuredIndex(in: sortedCountdowns, now: now)
+        return sortedCountdowns.enumerated().map { index, countdown in
+            makeEvent(
+                from: countdown,
+                isFeatured: index == featuredIndex
+            )
+        }
+    }
+
+    private static func featuredIndex(
+        in countdowns: [LegacyCountdown],
+        now: Date
+    ) -> Int? {
+        countdowns.firstIndex { countdown in
+            !makeEvent(from: countdown, isFeatured: false).isPast(at: now)
+        } ?? countdowns.indices.last
     }
 
     private static func makeEvent(
@@ -194,12 +207,30 @@ struct LegacyCountdownMigration {
         }
     }
 
-    private static func parseFlutterDate(_ value: String) -> Date? {
+    static func parseFlutterDate(
+        _ value: String,
+        timeZone: TimeZone = .current
+    ) -> Date? {
         let isoValue = value.replacingOccurrences(of: " ", with: "T")
         let fractionalFormatter = ISO8601DateFormatter()
         fractionalFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractionalFormatter.date(from: isoValue)
-            ?? ISO8601DateFormatter().date(from: isoValue)
+        if let date = fractionalFormatter.date(from: isoValue)
+            ?? ISO8601DateFormatter().date(from: isoValue) {
+            return date
+        }
+
+        // Dart's DateTime.toString() and toIso8601String() omit a time-zone
+        // designator for local values. Date pickers normally create local
+        // DateTimes, so interpret those values in the device's current zone.
+        let localFormatter = DateFormatter()
+        localFormatter.locale = Locale(identifier: "en_US_POSIX")
+        localFormatter.calendar = Calendar(identifier: .gregorian)
+        localFormatter.timeZone = timeZone
+        localFormatter.isLenient = false
+        localFormatter.dateFormat = isoValue.contains(".")
+            ? "yyyy-MM-dd'T'HH:mm:ss.SSSSSS"
+            : "yyyy-MM-dd'T'HH:mm:ss"
+        return localFormatter.date(from: isoValue)
     }
 
     private static func isMidnight(_ date: Date) -> Bool {

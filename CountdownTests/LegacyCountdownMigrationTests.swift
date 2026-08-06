@@ -2,6 +2,57 @@ import XCTest
 @testable import Countdown
 
 final class LegacyCountdownMigrationTests: XCTestCase {
+    func testHive223GeneratedFixtureDecodesLegacyCountdown() throws {
+        let data = try Data(contentsOf: fixtureURL("hive-countdown-storage.hive"))
+
+        let result = try LegacyHiveCountdownReader().decode(data)
+
+        XCTAssertFalse(result.stoppedAtInvalidFrame)
+        XCTAssertEqual(
+            result.countdowns,
+            [
+                LegacyHiveCountdownRecord(
+                    id: "fixture-trip",
+                    title: "Fixture holiday",
+                    type: "trip",
+                    startDate: Date(timeIntervalSince1970: 2_066_895_000),
+                    imageFilename: "fixture-photo.jpg"
+                )
+            ]
+        )
+    }
+
+    func testDartGeneratedLocalJSONDateUsesDeviceTimeZone() throws {
+        let json = try String(
+            contentsOf: fixtureURL("legacy-countdowns.json"),
+            encoding: .utf8
+        )
+        let timeZone = try XCTUnwrap(TimeZone(identifier: "Europe/London"))
+
+        let countdowns = LegacyCountdownMigration.decodeJSON(
+            json,
+            timeZone: timeZone
+        )
+
+        let countdown = try XCTUnwrap(countdowns.first)
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        XCTAssertEqual(
+            calendar.dateComponents(
+                [.year, .month, .day, .hour, .minute, .second],
+                from: countdown.targetDate
+            ),
+            DateComponents(
+                year: 2035,
+                month: 7,
+                day: 1,
+                hour: 9,
+                minute: 30,
+                second: 0
+            )
+        )
+    }
+
     func testHiveDecoderReadsLatestCountdownFrameAndPhotoFilename() throws {
         let initial = HiveFixture.countdownFrame(
             key: "legacy-id",
@@ -118,7 +169,7 @@ final class LegacyCountdownMigrationTests: XCTestCase {
         XCTAssertNotNil(merged.first { $0.id == "hive-only" })
     }
 
-    func testEventConversionFiltersPastAndAppliesMigrationDefaults() throws {
+    func testEventConversionPreservesPastAndFeaturesFirstUpcomingEvent() throws {
         let now = try XCTUnwrap(
             ISO8601DateFormatter().date(from: "2030-01-01T10:00:00Z")
         )
@@ -157,16 +208,46 @@ final class LegacyCountdownMigrationTests: XCTestCase {
 
         let events = LegacyCountdownMigration.makeEvents(from: countdowns, now: now)
 
-        XCTAssertEqual(events.count, 2)
-        XCTAssertEqual(events[0].title, "Holiday")
-        XCTAssertEqual(events[0].category, .holiday)
-        XCTAssertEqual(events[0].theme, .ocean)
-        XCTAssertFalse(events[0].includesTime)
-        XCTAssertTrue(events[0].isFeatured)
-        XCTAssertEqual(events[1].category, .festival)
-        XCTAssertEqual(events[1].theme, .sunset)
-        XCTAssertTrue(events[1].includesTime)
-        XCTAssertFalse(events[1].isFeatured)
+        XCTAssertEqual(events.count, 3)
+        XCTAssertEqual(events[0].title, "Past")
+        XCTAssertTrue(events[0].isPast(at: now))
+        XCTAssertFalse(events[0].isFeatured)
+        XCTAssertEqual(events[1].title, "Holiday")
+        XCTAssertEqual(events[1].category, .holiday)
+        XCTAssertEqual(events[1].theme, .ocean)
+        XCTAssertFalse(events[1].includesTime)
+        XCTAssertTrue(events[1].isFeatured)
+        XCTAssertEqual(events[2].category, .festival)
+        XCTAssertEqual(events[2].theme, .sunset)
+        XCTAssertTrue(events[2].includesTime)
+        XCTAssertFalse(events[2].isFeatured)
+    }
+
+    func testPastBirthdayMigratesAsAnUpcomingYearlyCountdown() throws {
+        let now = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2030-08-06T10:00:00Z")
+        )
+        let birthday = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2029-02-01T00:00:00Z")
+        )
+
+        let events = LegacyCountdownMigration.makeEvents(
+            from: [
+                LegacyCountdown(
+                    id: "birthday",
+                    title: "Birthday",
+                    type: "birthday",
+                    targetDate: birthday,
+                    imageFilename: nil
+                )
+            ],
+            now: now
+        )
+
+        let event = try XCTUnwrap(events.first)
+        XCTAssertTrue(event.repeatsYearly)
+        XCTAssertFalse(event.isPast(at: now))
+        XCTAssertTrue(event.isFeatured)
     }
 
     func testMigrationRunsOnlyForEmptyNativeStorage() {
@@ -188,6 +269,13 @@ final class LegacyCountdownMigrationTests: XCTestCase {
                 didInitializeNativeStorage: false
             )
         )
+    }
+
+    private func fixtureURL(_ filename: String) -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .appendingPathComponent("Fixtures/LegacyFlutter")
+            .appendingPathComponent(filename)
     }
 }
 
