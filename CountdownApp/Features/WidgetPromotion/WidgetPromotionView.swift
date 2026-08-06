@@ -90,6 +90,7 @@ struct WidgetPromotionSheet: View {
                         .fullWidthTapTarget()
                 }
                 .buttonStyle(.glassProminent)
+                .tint(.pinyataPurple)
                 .accessibilityIdentifier("widget-promotion-show-how")
 
                 Button("Not now") {
@@ -157,6 +158,7 @@ struct WidgetPromotionSheet: View {
                 .fullWidthTapTarget()
             }
             .buttonStyle(.glassProminent)
+            .tint(.pinyataPurple)
             .disabled(isChecking)
             .accessibilityIdentifier("widget-promotion-complete")
         }
@@ -194,6 +196,9 @@ struct WidgetPromotionSheet: View {
             "widget_installed",
             value: String(installation.hasHomeScreenWidget)
         )
+        if installation.hasHomeScreenWidget {
+            CountdownAnalytics.trackCompletion(.widgetInstalled)
+        }
         dismiss()
     }
 }

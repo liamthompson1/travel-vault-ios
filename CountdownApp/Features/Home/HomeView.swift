@@ -6,7 +6,9 @@ struct HomeView: View {
     @Environment(WidgetInstallationMonitor.self) private var widgetInstallation
     @AppStorage("widgetPromotionHasBeenPresented") private var widgetPromotionHasBeenPresented = false
     let onOpenCountdown: (CountdownEvent) -> Void
-    @State private var showsWizard = false
+    @State private var showsCreateMenu = false
+    @State private var pendingCreationRoute: PinyataCreationRoute?
+    @State private var activeCreationRoute: PinyataCreationRoute?
     @State private var showsWidgetPromotion = false
     @State private var eventIDsBeforeWizard = Set<UUID>()
 
@@ -30,7 +32,7 @@ struct HomeView: View {
                     PinyataToolbarLogo()
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { presentWizard(source: "toolbar") } label: {
+                    Button { presentCreation(source: "toolbar") } label: {
                         Label("New countdown", systemImage: "plus")
                             .frame(minWidth: 44, minHeight: 44)
                             .contentShape(Rectangle())
@@ -38,8 +40,20 @@ struct HomeView: View {
                 }
             }
         }
-        .sheet(isPresented: $showsWizard, onDismiss: handleWizardDismissal) {
-            NewCountdownWizard()
+        .sheet(isPresented: $showsCreateMenu, onDismiss: launchSelectedCreationRoute) {
+            PinyataCreateMenu { route in
+                pendingCreationRoute = route
+            }
+        }
+        .sheet(item: $activeCreationRoute, onDismiss: handleCreationDismissal) { route in
+            switch route {
+            case .quickCreate:
+                PinyataMagicCreateView(purpose: .quickCreate)
+            case .bookingImport:
+                PinyataMagicCreateView(purpose: .bookingImport)
+            case .manual:
+                NewCountdownWizard()
+            }
         }
         .sheet(isPresented: $showsWidgetPromotion) {
             if let event = widgetPromotionEvent {
@@ -99,7 +113,7 @@ struct HomeView: View {
                             }
 
                             Button {
-                                presentWizard(source: "ghost-card")
+                                presentCreation(source: "ghost-card")
                             } label: {
                                 CreateCountdownGridCard()
                             }
@@ -129,11 +143,12 @@ struct HomeView: View {
             } description: {
                 Text("Create a holiday countdown or add any date that matters.")
             } actions: {
-                Button { presentWizard(source: "empty-state") } label: {
+                Button { presentCreation(source: "empty-state") } label: {
                     Text("Create countdown")
                         .fullWidthTapTarget()
                 }
                 .buttonStyle(.glassProminent)
+                .tint(.pinyataPurple)
             }
             .padding(.horizontal, 24)
 
@@ -167,7 +182,7 @@ struct HomeView: View {
             && widgetPromotionEvent != nil
     }
 
-    private func handleWizardDismissal() {
+    private func handleCreationDismissal() {
         Task { @MainActor in
             await widgetInstallation.refresh()
             let currentEventIDs = Set(store.events.map(\.id))
@@ -188,13 +203,40 @@ struct HomeView: View {
         }
     }
 
-    private func presentWizard(source: String) {
+    private func presentCreation(source: String) {
         CountdownAnalytics.trackClick(
             "new_countdown_opened",
             value: source
         )
         eventIDsBeforeWizard = Set(store.events.map(\.id))
-        showsWizard = true
+        pendingCreationRoute = nil
+        switch PinyataMagicService.shared.availability {
+        case .available:
+            CountdownAnalytics.trackAutomatic(
+                "pinyata_magic_availability",
+                value: "available"
+            )
+            showsCreateMenu = true
+        case .unavailable(let reason):
+            CountdownAnalytics.trackAutomatic(
+                "pinyata_creation_menu_skipped",
+                value: "apple-intelligence-unavailable"
+            )
+            CountdownAnalytics.trackCapture(
+                "pinyata_magic_unavailable_reason",
+                value: reason
+            )
+            activeCreationRoute = .manual
+        }
+    }
+
+    private func launchSelectedCreationRoute() {
+        guard let route = pendingCreationRoute else { return }
+        pendingCreationRoute = nil
+        Task { @MainActor in
+            await Task.yield()
+            activeCreationRoute = route
+        }
     }
 }
 
@@ -513,6 +555,10 @@ struct CountdownExperienceView: View {
                 purpose: purpose
             ) { email, idToken in
                 if event.holidayExtrasTripID == nil {
+                    await CountdownAnalytics.identifyHolidayExtrasUser(
+                        email: email,
+                        idToken: idToken
+                    )
                     let tripID: String
                     do {
                         tripID = try await HolidayExtrasAccountService.shared.createTrip(
@@ -735,6 +781,7 @@ struct CountdownExperienceView: View {
                         SocialShareButtonLabel()
                     }
                     .buttonStyle(.glassProminent)
+                    .tint(.pinyataPurple)
                     .contentShape(Rectangle())
                     .accessibilityLabel("Share")
                     .accessibilityIdentifier("countdown-share-button")
@@ -767,6 +814,8 @@ struct CountdownExperienceView: View {
                             .frame(width: 44, height: 44)
                             .contentShape(Rectangle())
                     }
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
                     .accessibilityLabel("Edit")
                 }
             }
@@ -920,11 +969,21 @@ struct CountdownExperienceView: View {
     ) async {
         guard let tripID = event.holidayExtrasTripID else { return }
         CountdownAnalytics.trackHolidayExtrasTripID(tripID)
-        if let email = event.holidayExtrasAccountEmail {
-            CountdownAnalytics.trackHolidayExtrasEmail(email)
+        let identityEmail = HolidayExtrasAccountService.normalized(
+            event.holidayExtrasAccountEmail ?? savedHolidayExtrasEmail
+        )
+        if !identityEmail.isEmpty {
+            CountdownAnalytics.trackHolidayExtrasEmail(identityEmail)
         }
 
         if let idToken {
+            if !identityEmail.isEmpty {
+                await CountdownAnalytics.identifyHolidayExtrasUser(
+                    email: identityEmail,
+                    idToken: idToken
+                )
+                CountdownAnalytics.trackCustomerState(.authenticated)
+            }
             do {
                 let authenticatedURL = try await HolidayExtrasAccountService.shared
                     .mobileAppDeepLink(forTripID: tripID, idToken: idToken)
@@ -933,6 +992,7 @@ struct CountdownExperienceView: View {
                         "holiday_extras_opened",
                         value: "authenticated"
                     )
+                    CountdownAnalytics.trackCompletion(.holidayExtrasOpened)
                     return
                 }
             } catch {
@@ -952,6 +1012,7 @@ struct CountdownExperienceView: View {
                 "holiday_extras_opened",
                 value: "direct"
             )
+            CountdownAnalytics.trackCompletion(.holidayExtrasOpened)
             return
         }
 
@@ -960,6 +1021,7 @@ struct CountdownExperienceView: View {
                 "holiday_extras_opened",
                 value: "app-store"
             )
+            CountdownAnalytics.trackCompletion(.holidayExtrasOpened)
             return
         }
 
@@ -1242,6 +1304,21 @@ private struct CompactTravelDetails: View {
             VStack(spacing: 0) {
                 if let flightSummary {
                     CompactTravelRow(systemImage: "airplane", value: flightSummary)
+                }
+
+                if flightSummary != nil, details.flightsArePredicted == true {
+                    Divider()
+                        .overlay(.white.opacity(0.12))
+                        .padding(.leading, 34)
+
+                    Label(
+                        "Predicted flight details — check and update in Edit",
+                        systemImage: "exclamationmark.triangle.fill"
+                    )
+                    .font(.countdown(.caption2, weight: .bold))
+                    .foregroundStyle(.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 9)
                 }
 
                 if flightSummary != nil, stay != nil {

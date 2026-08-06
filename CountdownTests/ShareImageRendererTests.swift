@@ -4,7 +4,7 @@ import XCTest
 
 final class ShareImageRendererTests: XCTestCase {
     @MainActor
-    func testEveryShareTemplateAndFormatExportsExactCanvasWithSharpPhotoFill() throws {
+    func testStandardShareExportsEveryExactCanvasWithSharpPhotoFill() throws {
         let target = Calendar.current.date(byAdding: .day, value: 6, to: .now) ?? .now
         let end = Calendar.current.date(byAdding: .day, value: 14, to: target) ?? target
         let event = CountdownEvent(
@@ -25,31 +25,27 @@ final class ShareImageRendererTests: XCTestCase {
         let sourceSize = CGSize(width: 1_600, height: 900)
         let photoData = try XCTUnwrap(edgeMarkedLandscapePhoto().pngData())
 
-        for template in ShareTemplate.allCases {
-            for format in ShareFormat.allCases {
-                let image = try XCTUnwrap(
-                    ShareImageRenderer.render(
-                        event: event,
-                        imageData: photoData,
-                        format: format,
-                        template: template
-                    )
+        for format in ShareFormat.allCases {
+            let image = try XCTUnwrap(
+                ShareImageRenderer.render(
+                    event: event,
+                    imageData: photoData,
+                    format: format
                 )
-                XCTAssertEqual(image.cgImage?.width, Int(format.size.width))
-                XCTAssertEqual(image.cgImage?.height, Int(format.size.height))
-                assertPhotoFillsFixedSpace(
-                    in: image,
-                    canvasSize: format.size,
-                    sourceSize: sourceSize,
-                    format: format,
-                    template: template
-                )
+            )
+            XCTAssertEqual(image.cgImage?.width, Int(format.size.width))
+            XCTAssertEqual(image.cgImage?.height, Int(format.size.height))
+            assertPhotoFillsFixedSpace(
+                in: image,
+                canvasSize: format.size,
+                sourceSize: sourceSize,
+                format: format
+            )
 
-                let attachment = XCTAttachment(image: image)
-                attachment.name = "\(template.title) · \(format.title)"
-                attachment.lifetime = .keepAlways
-                add(attachment)
-            }
+            let attachment = XCTAttachment(image: image)
+            attachment.name = "Standard · \(format.title)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
         }
     }
 
@@ -149,28 +145,9 @@ final class ShareImageRendererTests: XCTestCase {
         in image: UIImage,
         canvasSize: CGSize,
         sourceSize: CGSize,
-        format: ShareFormat,
-        template: ShareTemplate
+        format: ShareFormat
     ) {
-        let photoFrame: CGRect
-        switch template {
-        case .classic:
-            photoFrame = CGRect(origin: .zero, size: canvasSize)
-        case .postcard:
-            photoFrame = CGRect(
-                x: format.postcardPhotoInset,
-                y: format.postcardPhotoInset,
-                width: canvasSize.width - (format.postcardPhotoInset * 2),
-                height: format.postcardPhotoHeight
-            )
-        case .bigDays:
-            photoFrame = CGRect(
-                x: 0,
-                y: 0,
-                width: canvasSize.width,
-                height: format.posterPhotoHeight
-            )
-        }
+        let photoFrame = CGRect(origin: .zero, size: canvasSize)
 
         let fillScale = max(
             photoFrame.width / sourceSize.width,
@@ -211,7 +188,7 @@ final class ShareImageRendererTests: XCTestCase {
             )
         )
 
-        let context = "\(template.title) \(format.title)"
+        let context = "Standard \(format.title)"
         XCTAssertGreaterThan(
             visibleEdge.red,
             visibleEdge.green * 1.35,

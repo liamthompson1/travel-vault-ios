@@ -40,6 +40,7 @@ struct CountdownPagerView: View {
                                 showsWizard = true
                             }
                                 .buttonStyle(.glassProminent)
+                                .tint(.pinyataPurple)
                         }
                         .padding(.horizontal, 24)
                     } else {
@@ -93,6 +94,8 @@ struct CountdownPagerView: View {
                                 .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
                         }
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
                         .accessibilityLabel("Edit")
                     }
                 }

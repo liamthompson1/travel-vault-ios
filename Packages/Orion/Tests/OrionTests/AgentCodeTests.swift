@@ -3,6 +3,51 @@ import XCTest
 
 final class AgentCodeTests: XCTestCase {
 
+    func test_CountdownAnalyticsIdentifiers_encodeAsExpected() throws {
+        let metadata = OrionEventMetaEventBody(
+            type: "load",
+            service: "countdownapp",
+            organisation: "Holiday Extras",
+            environment: .production,
+            schemaVersion: "v4.2.0",
+            published: Date(timeIntervalSince1970: 0)
+        )
+        let metadataData = try JSONEncoder().encode(metadata)
+        let metadataJSON = try XCTUnwrap(
+            JSONSerialization.jsonObject(with: metadataData) as? [String: Any]
+        )
+
+        XCTAssertEqual(metadataJSON["service"] as? String, "countdownapp")
+
+        let pageSystemData = try JSONEncoder().encode(
+            OrionEventPageSystem.countdownApp
+        )
+        XCTAssertEqual(
+            String(data: pageSystemData, encoding: .utf8),
+            "\"countdownapp\""
+        )
+
+        let customerStateEncoder = JSONEncoder()
+        XCTAssertEqual(
+            String(
+                data: try customerStateEncoder.encode(
+                    OrionCustomerState.recognisedWithEmail
+                ),
+                encoding: .utf8
+            ),
+            "\"recognised_with_email\""
+        )
+        XCTAssertEqual(
+            String(
+                data: try customerStateEncoder.encode(
+                    OrionCustomerState.recognisedWithAccount
+                ),
+                encoding: .utf8
+            ),
+            "\"recognised_with_account\""
+        )
+    }
+
     func test_AgentCode_validStrings_agentCodeIsCreated() {
         let validAgentCodes = [
             "ABC", // 3 char

@@ -95,10 +95,12 @@ struct HolidayExtrasAccountConnectionSheet: View {
 
         switch try await HolidayExtrasAccountService.shared.createOrConnect(email: email) {
         case .created(let firebaseCustomToken):
+            CountdownAnalytics.trackCustomerState(.recognisedWithAccount)
             CountdownAnalytics.trackAutomatic(
                 "holiday_extras_account_result",
                 value: "created"
             )
+            CountdownAnalytics.trackCompletion(.holidayExtrasAccountCreated)
             let idToken = try await HolidayExtrasAuthSession.shared.signIn(
                 email: email,
                 firebaseCustomToken: firebaseCustomToken
@@ -107,6 +109,7 @@ struct HolidayExtrasAccountConnectionSheet: View {
             return .completed
 
         case .existing(let otpAlreadyRequested):
+            CountdownAnalytics.trackCustomerState(.recognisedWithAccount)
             CountdownAnalytics.trackAutomatic(
                 "holiday_extras_account_result",
                 value: otpAlreadyRequested
@@ -129,6 +132,7 @@ struct HolidayExtrasAccountConnectionSheet: View {
                 "holiday_extras_otp_request_succeeded",
                 value: "initial"
             )
+            CountdownAnalytics.trackCompletion(.holidayExtrasOTPRequested)
             return .verificationRequired(phoneEnding: phoneEnding)
         } catch HolidayExtrasAccountError.verificationUnavailable {
             return .passwordRequired

@@ -54,7 +54,10 @@ public enum OrionEngine {
         let secureStorage = KeychainStorage(logger: logger)
 
         let client = HTTPClientFactory.create(for: config.environment)
-        let apiMapper = OrionAPIMapperImpl(environment: config.environment)
+        let apiMapper = OrionAPIMapperImpl(
+            environment: config.environment,
+            serviceName: config.serviceName
+        )
         let apiDataSource = OrionAPIImpl(httpClient: client, apiMapper: apiMapper)
 
         let networkMonitor = NetworkReachabilityMonitor()

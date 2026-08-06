@@ -9,7 +9,7 @@ import Foundation
 
 public enum OrionCustomerState: String, Codable, Sendable {
     case unrecognised
-    case recognisedWithEmail
-    case recognisedWithAccount
+    case recognisedWithEmail = "recognised_with_email"
+    case recognisedWithAccount = "recognised_with_account"
     case authenticated
 }

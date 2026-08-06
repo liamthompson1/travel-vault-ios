@@ -136,6 +136,7 @@ final class EventStore {
                 "countdown_photo_added",
                 value: updated.category.rawValue
             )
+            CountdownAnalytics.trackCompletion(.photoAdded)
         } else if removesExistingImage, previouslyHadImage {
             CountdownAnalytics.trackClick(
                 "countdown_photo_removed",
@@ -162,6 +163,7 @@ final class EventStore {
                 "countdown_delete_succeeded",
                 value: event.category.rawValue
             )
+            CountdownAnalytics.trackCompletion(.countdownDeleted)
         } catch {
             CountdownAnalytics.trackError(
                 code: "delete-failed",
@@ -181,6 +183,7 @@ final class EventStore {
                 "main_countdown_updated",
                 value: event.category.rawValue
             )
+            CountdownAnalytics.trackCompletion(.mainCountdownUpdated)
         } catch {
             CountdownAnalytics.trackError(
                 code: "feature-save-failed",

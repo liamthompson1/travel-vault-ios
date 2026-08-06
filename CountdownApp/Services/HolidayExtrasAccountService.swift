@@ -263,6 +263,39 @@ actor HolidayExtrasAccountService {
         throw lastError
     }
 
+    func userExternalID(idToken: String) async throws -> String {
+        guard !idToken.isEmpty else {
+            throw HolidayExtrasAccountError.authenticationRequired
+        }
+
+#if DEBUG
+        if Self.isUITestMode { return "ui-test-user-ext-id" }
+#endif
+
+        let request = try makeRequest(
+            query: Self.travellerIdentityQuery,
+            variables: EmptyVariables(),
+            bearerToken: idToken
+        )
+        let payload: TravellerIdentityGraphQLResponse = try await perform(
+            request,
+            operation: "get-traveller-identity"
+        )
+        try throwFirstGraphQLError(
+            payload.errors,
+            operation: "get-traveller-identity"
+        )
+        guard let rawUserExternalID = payload.data?.viewer?.userExtId else {
+            throw HolidayExtrasAccountError.invalidResponse
+        }
+        let userExternalID = rawUserExternalID
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !userExternalID.isEmpty else {
+            throw HolidayExtrasAccountError.invalidResponse
+        }
+        return userExternalID
+    }
+
     func mobileAppDeepLink(forTripID tripID: String, idToken: String) async throws -> URL {
         let tripID = tripID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !tripID.isEmpty else { throw HolidayExtrasAccountError.invalidResponse }
@@ -596,6 +629,14 @@ actor HolidayExtrasAccountService {
     }
     """#
 
+    private static let travellerIdentityQuery = #"""
+    query GetTravellerIdentity {
+      viewer: getTraveller {
+        userExtId
+      }
+    }
+    """#
+
     private static let mobileAppDeepLinkQuery = #"""
     query MobileAppDeepLink($tripID: String!, $launchID: String!) {
       mobileAppDeepLink(
@@ -665,6 +706,8 @@ private struct GraphQLRequest<Variables: Encodable>: Encodable {
     let query: String
     let variables: Variables
 }
+
+private struct EmptyVariables: Encodable {}
 
 private struct EmailVariables: Encodable {
     let email: String
@@ -786,6 +829,19 @@ private struct TripGraphQLResponse: Decodable {
     struct Trip: Decodable {
         let nextID: String?
         let rawID: String?
+    }
+}
+
+private struct TravellerIdentityGraphQLResponse: Decodable {
+    let data: DataPayload?
+    let errors: [TravellerGraphQLError]?
+
+    struct DataPayload: Decodable {
+        let viewer: Viewer?
+    }
+
+    struct Viewer: Decodable {
+        let userExtId: String
     }
 }
 

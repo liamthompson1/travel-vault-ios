@@ -281,6 +281,9 @@ struct NewCountdownWizard: View {
                     value: date == nil ? "none" : "selected"
                 )
                 tripEndDate = date
+                updateSuggestedTitle(
+                    using: destinationName.isEmpty ? arrivalCity : destinationName
+                )
                 if finishHolidaySummaryEdit() { return }
                 if let departureAirport,
                    let date,
@@ -483,7 +486,10 @@ struct NewCountdownWizard: View {
             )
 
         case .notifications(let notificationCategory):
-            CountdownNotificationStep(settings: $notificationSettings) {
+            CountdownNotificationStep(
+                settings: $notificationSettings,
+                event: makeDraftEvent(for: notificationCategory)
+            ) {
                 CountdownAnalytics.trackClick(
                     "reminders_continued",
                     value: notificationSettings.cadence.rawValue
@@ -599,9 +605,13 @@ struct NewCountdownWizard: View {
     }
 
     private var defaultHolidayTitle: String {
-        let place = destinationName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let fallback = place.isEmpty ? arrivalCity : place
-        return fallback.isEmpty ? "My holiday" : "\(fallback) holiday"
+        TripNameSuggester.title(
+            destination: destinationName,
+            arrivalCity: arrivalCity,
+            arrivalAirport: travelDetails?.arrivalAirport ?? "",
+            startDate: targetDate,
+            endDate: tripEndDate
+        )
     }
 
     private func applyOutboundFlight(_ flight: PublicFlight) {
@@ -700,7 +710,13 @@ struct NewCountdownWizard: View {
 
     private func updateSuggestedTitle(using place: String) {
         let trimmed = place.trimmingCharacters(in: .whitespacesAndNewlines)
-        let suggestion = trimmed.isEmpty ? "My holiday" : "\(trimmed) holiday"
+        let suggestion = TripNameSuggester.title(
+            destination: trimmed,
+            arrivalCity: arrivalCity,
+            arrivalAirport: travelDetails?.arrivalAirport ?? "",
+            startDate: targetDate,
+            endDate: tripEndDate
+        )
         if title.isEmpty || title == suggestedTitle {
             title = suggestion
         }
@@ -858,10 +874,12 @@ struct NewCountdownWizard: View {
 
         switch try await HolidayExtrasAccountService.shared.createOrConnect(email: email) {
         case .created(let firebaseCustomToken):
+            CountdownAnalytics.trackCustomerState(.recognisedWithAccount)
             CountdownAnalytics.trackAutomatic(
                 "holiday_extras_account_result",
                 value: "created"
             )
+            CountdownAnalytics.trackCompletion(.holidayExtrasAccountCreated)
             let idToken = try await HolidayExtrasAuthSession.shared.signIn(
                 email: email,
                 firebaseCustomToken: firebaseCustomToken
@@ -870,6 +888,7 @@ struct NewCountdownWizard: View {
             return .completed
 
         case .existing(let otpAlreadyRequested):
+            CountdownAnalytics.trackCustomerState(.recognisedWithAccount)
             CountdownAnalytics.trackAutomatic(
                 "holiday_extras_account_result",
                 value: otpAlreadyRequested
@@ -885,6 +904,7 @@ struct NewCountdownWizard: View {
                     "holiday_extras_otp_request_succeeded",
                     value: "initial"
                 )
+                CountdownAnalytics.trackCompletion(.holidayExtrasOTPRequested)
                 return .verificationRequired(phoneEnding: phoneEnding)
             } catch HolidayExtrasAccountError.verificationUnavailable {
                 return .passwordRequired
@@ -900,6 +920,7 @@ struct NewCountdownWizard: View {
                 "holiday_extras_otp_request_succeeded",
                 value: "requested"
             )
+            CountdownAnalytics.trackCompletion(.holidayExtrasOTPRequested)
             return .verificationRequired(phoneEnding: phoneEnding)
         } catch HolidayExtrasAccountError.verificationUnavailable {
             return .passwordRequired
@@ -932,6 +953,10 @@ struct NewCountdownWizard: View {
 
     private func finishHolidayCountdown(email: String, idToken: String) async throws {
         var event = draftEvent
+        await CountdownAnalytics.identifyHolidayExtrasUser(
+            email: email,
+            idToken: idToken
+        )
         do {
             event.holidayExtrasTripID = try await HolidayExtrasAccountService.shared.createTrip(
                 for: event,
@@ -1371,17 +1396,13 @@ private struct TripDepartureDateStep: View {
                     quickDateButton("30 days", days: 30)
                 }
 
-                if let selectedDate {
-                    TripSelectedDatePill(date: selectedDate)
-                        .transition(.scale(scale: 0.85).combined(with: .opacity))
-                }
-
                 TripCalendarPicker(
                     selectedDate: selectedDate,
                     minimumDate: Calendar.current.startOfDay(for: .now),
                     isDisabled: isPicked,
                     onSelect: pick
                 )
+                .accessibilityIdentifier("trip-departure-calendar")
             }
             .wizardScreenContent()
         }
@@ -1454,17 +1475,13 @@ private struct TripReturnDateStep: View {
                     quickDateButton("14 nights", days: 14)
                 }
 
-                if let selectedDate {
-                    TripSelectedDatePill(date: selectedDate)
-                        .transition(.scale(scale: 0.85).combined(with: .opacity))
-                }
-
                 TripCalendarPicker(
                     selectedDate: selectedDate,
                     minimumDate: minimumDate,
                     isDisabled: isPicked,
                     onSelect: pick
                 )
+                .accessibilityIdentifier("trip-return-calendar")
 
                 Button {
                     guard !isPicked else { return }
@@ -1522,84 +1539,191 @@ private struct TripReturnDateStep: View {
     }
 }
 
-private struct TripSelectedDatePill: View {
-    let date: Date
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-                .font(.system(size: 17, weight: .semibold))
-            Text(date.formatted(date: .long, time: .omitted))
-                .font(.countdown(.subheadline, weight: .semibold))
-        }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
-        .glassEffect(.regular, in: .capsule)
-    }
-}
-
-private struct TripCalendarPicker: UIViewRepresentable {
+private struct TripCalendarPicker: View {
     let selectedDate: Date?
     let minimumDate: Date
     let isDisabled: Bool
     let onSelect: (Date) -> Void
 
-    func makeUIView(context: Context) -> UICalendarView {
-        let view = UICalendarView()
-        view.calendar = .current
-        view.locale = .current
-        view.tintColor = .systemBlue
-        view.availableDateRange = DateInterval(start: minimumDate, end: .distantFuture)
-        view.selectionBehavior = UICalendarSelectionSingleDate(delegate: context.coordinator)
-        return view
-    }
+    @State private var displayedMonth: Date
 
-    func updateUIView(_ view: UICalendarView, context: Context) {
-        context.coordinator.parent = self
-        guard let selection = view.selectionBehavior as? UICalendarSelectionSingleDate else { return }
-        let components = selectedDate.map {
-            Calendar.current.dateComponents([.year, .month, .day], from: $0)
-        }
-        if selection.selectedDate != components {
-            selection.setSelected(components, animated: false)
-        }
-    }
-
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
-
-    final class Coordinator: NSObject, UICalendarSelectionSingleDateDelegate {
-        var parent: TripCalendarPicker
-
-        init(_ parent: TripCalendarPicker) {
-            self.parent = parent
-        }
-
-        func dateSelection(
-            _ selection: UICalendarSelectionSingleDate,
-            didSelectDate components: DateComponents?
-        ) {
-            guard !parent.isDisabled else { return }
-            if let components, let date = Calendar.current.date(from: components) {
-                parent.onSelect(date)
-            } else if let selectedDate = parent.selectedDate {
-                let components = Calendar.current.dateComponents(
-                    [.year, .month, .day],
-                    from: selectedDate
+    init(
+        selectedDate: Date?,
+        minimumDate: Date,
+        isDisabled: Bool,
+        onSelect: @escaping (Date) -> Void
+    ) {
+        self.selectedDate = selectedDate
+        self.minimumDate = minimumDate
+        self.isDisabled = isDisabled
+        self.onSelect = onSelect
+        _displayedMonth = State(
+            initialValue: Calendar.current.date(
+                from: Calendar.current.dateComponents(
+                    [.year, .month],
+                    from: selectedDate ?? minimumDate
                 )
-                selection.setSelected(components, animated: false)
-                parent.onSelect(selectedDate)
+            ) ?? minimumDate
+        )
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Text(displayedMonth.formatted(.dateTime.month(.wide).year()))
+                    .font(.countdown(.body, weight: .semibold))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                monthButton(
+                    systemImage: "chevron.left",
+                    isEnabled: canShowPreviousMonth,
+                    offset: -1
+                )
+                monthButton(
+                    systemImage: "chevron.right",
+                    isEnabled: true,
+                    offset: 1
+                )
+            }
+
+            LazyVGrid(columns: columns, spacing: 4) {
+                ForEach(weekdaySymbols, id: \.self) { symbol in
+                    Text(symbol)
+                        .font(.countdown(.caption2, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 28)
+                }
+
+                ForEach(Array(monthDates.enumerated()), id: \.offset) { _, date in
+                    if let date {
+                        dayButton(date)
+                    } else {
+                        Color.clear.frame(height: 42)
+                    }
+                }
             }
         }
+        .padding(.vertical, 4)
+    }
 
-        func dateSelection(
-            _ selection: UICalendarSelectionSingleDate,
-            canSelectDate components: DateComponents?
-        ) -> Bool {
-            guard let components,
-                  let date = Calendar.current.date(from: components) else { return false }
-            return !parent.isDisabled && date >= parent.minimumDate
+    private var columns: [GridItem] {
+        Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+    }
+
+    private var firstDisplayedMonth: Date {
+        Calendar.current.date(
+            from: Calendar.current.dateComponents(
+                [.year, .month],
+                from: displayedMonth
+            )
+        ) ?? displayedMonth
+    }
+
+    private var firstAllowedMonth: Date {
+        Calendar.current.date(
+            from: Calendar.current.dateComponents(
+                [.year, .month],
+                from: minimumDate
+            )
+        ) ?? minimumDate
+    }
+
+    private var canShowPreviousMonth: Bool {
+        firstDisplayedMonth > firstAllowedMonth && !isDisabled
+    }
+
+    private var weekdaySymbols: [String] {
+        let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
+        let firstIndex = max(0, Calendar.current.firstWeekday - 1)
+        return Array(symbols[firstIndex...]) + Array(symbols[..<firstIndex])
+    }
+
+    private var monthDates: [Date?] {
+        let calendar = Calendar.current
+        guard let dayRange = calendar.range(of: .day, in: .month, for: displayedMonth),
+              let firstDay = calendar.date(
+                from: calendar.dateComponents([.year, .month], from: displayedMonth)
+              ) else { return [] }
+
+        let firstWeekday = calendar.component(.weekday, from: firstDay)
+        let leadingBlanks = (firstWeekday - calendar.firstWeekday + 7) % 7
+        let days = dayRange.compactMap { day in
+            calendar.date(byAdding: .day, value: day - 1, to: firstDay)
         }
+        return Array(repeating: nil, count: leadingBlanks) + days.map(Optional.some)
+    }
+
+    private func monthButton(
+        systemImage: String,
+        isEnabled: Bool,
+        offset: Int
+    ) -> some View {
+        Button {
+            guard let month = Calendar.current.date(
+                byAdding: .month,
+                value: offset,
+                to: firstDisplayedMonth
+            ) else { return }
+            displayedMonth = month
+        } label: {
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .semibold))
+                .frame(width: 36, height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(isEnabled ? Color.blue : Color.secondary.opacity(0.35))
+        .disabled(!isEnabled || isDisabled)
+    }
+
+    private func dayButton(_ date: Date) -> some View {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: date)
+        let minimumDay = calendar.startOfDay(for: minimumDate)
+        let isAvailable = day >= minimumDay && !isDisabled
+        let isSelected = selectedDate.map {
+            calendar.isDate($0, inSameDayAs: day)
+        } ?? false
+        let isToday = calendar.isDateInToday(day)
+
+        return Button {
+            guard isAvailable else { return }
+            onSelect(day)
+        } label: {
+            Text(day.formatted(.dateTime.day()))
+                .font(.countdown(.body, weight: isSelected ? .semibold : .regular))
+                .foregroundStyle(
+                    isSelected
+                        ? Color.white
+                        : isAvailable ? Color.primary : Color.secondary.opacity(0.35)
+                )
+                .frame(maxWidth: .infinity, minHeight: 42)
+                .background {
+                    if isSelected {
+                        Circle().fill(Color.blue)
+                    } else if isToday {
+                        Circle().stroke(Color.blue, lineWidth: 1.5)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isAvailable)
+        .accessibilityLabel(date.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+        .accessibilityIdentifier(dayIdentifier(date))
+    }
+
+    private func dayIdentifier(_ date: Date) -> String {
+        let components = Calendar.current.dateComponents(
+            [.year, .month, .day],
+            from: date
+        )
+        return String(
+            format: "trip-calendar-day-%04d-%02d-%02d",
+            components.year ?? 0,
+            components.month ?? 0,
+            components.day ?? 0
+        )
     }
 }
 
@@ -1670,6 +1794,7 @@ private struct CountdownDetailsStep: View {
                     .fullWidthTapTarget()
             }
             .buttonStyle(.glassProminent)
+            .tint(.pinyataPurple)
             .controlSize(.large)
             .disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
         }
@@ -1845,6 +1970,7 @@ private struct OccasionEssentialsStep: View {
                     .fullWidthTapTarget()
             }
             .buttonStyle(.glassProminent)
+            .tint(.pinyataPurple)
             .controlSize(.large)
             .disabled(trimmedTitle.isEmpty)
             .accessibilityIdentifier("create-countdown")
@@ -1860,7 +1986,7 @@ private struct OccasionEssentialsStep: View {
     }
 }
 
-private enum TripFlightLeg: Equatable {
+enum TripFlightLeg: Equatable {
     case outbound
     case `return`
 
@@ -2235,10 +2361,30 @@ private struct FlightLookupStep: View {
     }
 }
 
-private struct FlightResultCard: View {
+enum FlightCardPresentation: Equatable {
+    case standard
+    case predicted
+    case screenshot
+    case confirmed
+}
+
+struct FlightResultCard: View {
     let flight: PublicFlight
     let leg: TripFlightLeg
     let isSelected: Bool
+    let presentation: FlightCardPresentation
+
+    init(
+        flight: PublicFlight,
+        leg: TripFlightLeg,
+        isSelected: Bool,
+        presentation: FlightCardPresentation = .standard
+    ) {
+        self.flight = flight
+        self.leg = leg
+        self.isSelected = isSelected
+        self.presentation = presentation
+    }
 
     private static let codeCycleSeconds: TimeInterval = 2.5
 
@@ -2249,7 +2395,7 @@ private struct FlightResultCard: View {
     }
 
     private var displayTime: String {
-        String((leg == .return ? flight.arrival.time : flight.departure.time).prefix(5))
+        String(flight.departure.time.prefix(5))
     }
 
     private var routeLine: String {
@@ -2286,62 +2432,79 @@ private struct FlightResultCard: View {
         return formattedDayNote(prefix: "arrives", isoDate: arrivalDate)
     }
 
+    private var highlightColor: Color? {
+        switch presentation {
+        case .predicted:
+            .orange
+        case .screenshot:
+            .cyan
+        case .confirmed:
+            .green
+        case .standard:
+            isSelected ? .green : nil
+        }
+    }
+
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .center, spacing: 10) {
-                    Text(displayTime)
-                        .font(.countdown(size: 26, weight: .bold))
+        VStack(alignment: .leading, spacing: 10) {
+            statusLabel
+
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .center, spacing: 10) {
+                        Text(displayTime)
+                            .font(.countdown(size: 26, weight: .bold))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .fixedSize()
+
+                        codesText
+
+                        Spacer(minLength: 0)
+                    }
+
+                    Text(routeLine)
+                        .font(.countdown(.subheadline, weight: .semibold))
                         .foregroundStyle(.primary)
                         .lineLimit(1)
-                        .fixedSize()
 
-                    codesText
-
-                    Spacer(minLength: 0)
+                    Text(metaLine)
+                        .font(.countdown(.caption))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
 
-                Text(routeLine)
-                    .font(.countdown(.subheadline, weight: .semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                Text(metaLine)
-                    .font(.countdown(.caption))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-
-            if let tailfin = flight.flight.carrier.tailfinImage,
-               let url = URL(string: tailfin) {
-                AsyncImage(url: url) { phase in
-                    if case .success(let image) = phase {
-                        image
-                            .resizable()
-                            .scaledToFit()
-                    } else {
-                        Color.clear
+                if let tailfin = flight.flight.carrier.tailfinImage,
+                   let url = URL(string: tailfin) {
+                    AsyncImage(url: url) { phase in
+                        if case .success(let image) = phase {
+                            image
+                                .resizable()
+                                .scaledToFit()
+                        } else {
+                            Color.clear
+                        }
                     }
+                    .frame(width: 64, height: 44)
                 }
-                .frame(width: 64, height: 44)
             }
         }
         .padding(16)
         .frame(maxWidth: .infinity)
         .background(
-            isSelected ? Color.green.opacity(0.08) : Color.clear,
+            highlightColor?.opacity(0.08) ?? Color.clear,
             in: .rect(cornerRadius: 16)
         )
         .glassEffect(.regular, in: .rect(cornerRadius: 16))
         .overlay {
             RoundedRectangle(cornerRadius: 16)
                 .strokeBorder(
-                    isSelected ? Color.green.opacity(0.6) : Color.clear,
+                    highlightColor?.opacity(0.6) ?? Color.clear,
                     lineWidth: 1.5
                 )
         }
         .overlay(alignment: .topTrailing) {
-            if isSelected {
+            if isSelected, presentation == .standard {
                 Image(systemName: "checkmark.circle.fill")
                     .foregroundStyle(.green)
                     .font(.system(size: 18))
@@ -2349,6 +2512,26 @@ private struct FlightResultCard: View {
             }
         }
         .contentShape(Rectangle())
+    }
+
+    @ViewBuilder
+    private var statusLabel: some View {
+        switch presentation {
+        case .standard:
+            EmptyView()
+        case .predicted:
+            Label("Predicted", systemImage: "apple.intelligence")
+                .font(.countdown(.caption, weight: .bold))
+                .foregroundStyle(.orange)
+        case .screenshot:
+            Label("Potential Match", systemImage: "doc.text.viewfinder")
+                .font(.countdown(.caption, weight: .bold))
+                .foregroundStyle(.cyan)
+        case .confirmed:
+            Label("Confirmed", systemImage: "checkmark.seal.fill")
+                .font(.countdown(.caption, weight: .bold))
+                .foregroundStyle(.green)
+        }
     }
 
     @ViewBuilder
@@ -2516,6 +2699,7 @@ private struct DestinationLookupStep: View {
                     .fullWidthTapTarget()
             }
             .buttonStyle(.glassProminent)
+            .tint(.pinyataPurple)
             .controlSize(.large)
         }
     }
@@ -2687,7 +2871,7 @@ private struct CountdownStyleStep: View {
                     .fullWidthTapTarget()
             }
             .buttonStyle(.glassProminent)
-            .tint(theme.primaryColor)
+            .tint(.pinyataPurple)
             .controlSize(.large)
         }
     }
@@ -2695,6 +2879,7 @@ private struct CountdownStyleStep: View {
 
 private struct CountdownNotificationStep: View {
     @Binding var settings: EventNotificationSettings
+    let event: CountdownEvent
     let onContinue: () -> Void
 
     var body: some View {
@@ -2704,6 +2889,13 @@ private struct CountdownNotificationStep: View {
                     title: "How often would you like reminders?",
                     subtitle: "Choose a schedule, or leave them off"
                 )
+
+                if PinyataMagicService.shared.availability == .available {
+                    PinyataReminderSuggestionCard(
+                        event: event,
+                        settings: $settings
+                    )
+                }
 
                 VStack(spacing: 0) {
                     ForEach(NotificationCadence.allCases, id: \.self) { cadence in
@@ -2799,6 +2991,7 @@ private struct CountdownNotificationStep: View {
                     .fullWidthTapTarget()
             }
             .buttonStyle(.glassProminent)
+            .tint(.pinyataPurple)
             .controlSize(.large)
         }
     }
@@ -2980,7 +3173,7 @@ private struct HolidayTripSummaryStep: View {
                 .fullWidthTapTarget()
             }
             .buttonStyle(.glassProminent)
-            .tint(event.theme.primaryColor)
+            .tint(.pinyataPurple)
             .controlSize(.large)
             .accessibilityIdentifier("trip-summary-continue")
         }
@@ -3153,7 +3346,7 @@ private struct CountdownSummaryStep: View {
                     .fullWidthTapTarget()
             }
             .buttonStyle(.glassProminent)
-            .tint(event.theme.primaryColor)
+            .tint(.pinyataPurple)
             .controlSize(.large)
         }
     }
@@ -3371,6 +3564,7 @@ struct HolidayExtrasAccountStep: View {
                     .fullWidthTapTarget()
                 }
                 .buttonStyle(.glassProminent)
+                .tint(.pinyataPurple)
                 .controlSize(.large)
                 .disabled(!canSubmit || isWorking)
                 .accessibilityIdentifier(
@@ -3785,6 +3979,8 @@ struct HolidayExtrasAccountStep: View {
             }
             email = normalizedEmail
             CountdownAnalytics.trackHolidayExtrasEmail(normalizedEmail)
+            CountdownAnalytics.trackCompletion(.emailCaptured)
+            CountdownAnalytics.trackCustomerState(.recognisedWithEmail)
         } else if case .verification = mode {
             guard verificationCode.count == 6 else {
                 CountdownAnalytics.trackCapture(
@@ -3940,11 +4136,14 @@ struct HolidayExtrasAccountStep: View {
                 "holiday_extras_otp_verification_succeeded",
                 value: "true"
             )
+            CountdownAnalytics.trackCompletion(.holidayExtrasOTPVerified)
         }
         CountdownAnalytics.trackAutomatic(
             "holiday_extras_auth_succeeded",
             value: method
         )
+        CountdownAnalytics.trackCompletion(.holidayExtrasAuthenticated)
+        CountdownAnalytics.trackCustomerState(.authenticated)
         CountdownAnalytics.trackAutomatic(
             "holiday_extras_connected",
             value: purpose.analyticsValue
@@ -4114,6 +4313,7 @@ private struct HolidayExtrasTripInfoSheet: View {
                     .fullWidthTapTarget(minHeight: 50)
             }
             .buttonStyle(.glassProminent)
+            .tint(.pinyataPurple)
             .accessibilityIdentifier(
                 "holiday-extras-trip-info-dismiss"
             )
@@ -4218,7 +4418,7 @@ private struct HolidayExtrasTripBenefit: Identifiable {
     var id: String { title }
 }
 
-private struct TravelAirport: Identifiable, Hashable {
+struct TravelAirport: Identifiable, Hashable {
     let code: String
     let name: String
     let city: String

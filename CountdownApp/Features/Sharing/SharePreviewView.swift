@@ -53,8 +53,7 @@ struct SharePreviewView: View {
                     let rendered = ShareImageRenderer.render(
                         event: event,
                         imageData: imageData,
-                        format: format,
-                        template: .classic
+                        format: format
                     )
                     withAnimation(.easeInOut(duration: 0.2)) {
                         previewImage = rendered
@@ -92,6 +91,7 @@ struct SharePreviewView: View {
                         "share_completed",
                         value: activityType ?? "unknown"
                     )
+                    CountdownAnalytics.trackCompletion(.countdownShared)
                 } else {
                     CountdownAnalytics.trackClick(
                         "share_cancelled",
@@ -125,8 +125,7 @@ struct SharePreviewView: View {
         if let image = ShareImageRenderer.render(
             event: event,
             imageData: imageData,
-            format: format,
-            template: .classic
+            format: format
         ) {
             payload = SharePayload(image: image)
         }
@@ -146,52 +145,40 @@ struct ShareCard: View {
     let event: CountdownEvent
     let imageData: Data?
     let format: ShareFormat
-    let template: ShareTemplate
     let now: Date
 
     init(
         event: CountdownEvent,
         imageData: Data?,
         format: ShareFormat,
-        template: ShareTemplate = .classic,
         now: Date = .now
     ) {
         self.event = event
         self.imageData = imageData
         self.format = format
-        self.template = template
         self.now = now
     }
 
     var body: some View {
         ZStack {
-            switch template {
-            case .classic:
-                ShareCardBackdrop(
-                    event: event,
-                    imageData: imageData,
-                    size: format.size
-                )
-                .frame(width: format.size.width, height: format.size.height)
+            ShareCardBackdrop(
+                event: event,
+                imageData: imageData,
+                size: format.size
+            )
+            .frame(width: format.size.width, height: format.size.height)
 
-                LinearGradient(
-                    stops: [
-                        .init(color: .black.opacity(0.48), location: 0),
-                        .init(color: .black.opacity(0.05), location: 0.38),
-                        .init(color: .black.opacity(0.78), location: 1)
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.48), location: 0),
+                    .init(color: .black.opacity(0.05), location: 0.38),
+                    .init(color: .black.opacity(0.78), location: 1)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
 
-                classicTemplate
-
-            case .postcard:
-                postcardTemplate
-
-            case .bigDays:
-                posterTemplate
-            }
+            classicTemplate
         }
         .frame(width: format.size.width, height: format.size.height)
         .clipped()
@@ -997,30 +984,6 @@ private struct ShareCountdownUnit: Identifiable {
     }
 }
 
-enum ShareTemplate: String, CaseIterable, Identifiable {
-    case classic
-    case postcard
-    case bigDays
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .classic: "Standard"
-        case .postcard: "Postcard"
-        case .bigDays: "Poster"
-        }
-    }
-
-    var systemImage: String {
-        switch self {
-        case .classic: "photo.fill"
-        case .postcard: "envelope.fill"
-        case .bigDays: "rectangle.portrait.fill"
-        }
-    }
-}
-
 enum ShareFormat: String, CaseIterable, Identifiable {
     case story
     case post
@@ -1231,7 +1194,6 @@ enum ShareImageRenderer {
         event: CountdownEvent,
         imageData: Data?,
         format: ShareFormat,
-        template: ShareTemplate = .classic,
         now: Date = .now
     ) -> UIImage? {
         let renderer = ImageRenderer(
@@ -1239,7 +1201,6 @@ enum ShareImageRenderer {
                 event: event,
                 imageData: imageData,
                 format: format,
-                template: template,
                 now: now
             )
         )
