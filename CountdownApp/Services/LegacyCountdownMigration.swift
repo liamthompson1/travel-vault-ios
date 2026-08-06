@@ -8,14 +8,36 @@ struct LegacyCountdown: Equatable, Sendable {
     var imageFilename: String?
 }
 
+enum LegacyCountdownMigrationOutcome: Equatable, Sendable {
+    case notRequired
+    case noLegacyData
+    case migrated(count: Int)
+    case failed
+}
+
+enum LegacyCountdownLoadResult: Equatable, Sendable {
+    case noLegacyData
+    case countdowns([LegacyCountdown])
+    case failed
+}
+
 struct LegacyCountdownMigration {
     private static let countdownsKey = "countdowns"
+
+    private let loadLegacyCountdowns: () -> LegacyCountdownLoadResult
 
     private struct LegacyJSONCountdown: Decodable {
         let id: String
         let title: String
         let type: String
         let startTime: String
+    }
+
+    init(
+        loadLegacyCountdowns: (() -> LegacyCountdownLoadResult)? = nil
+    ) {
+        self.loadLegacyCountdowns = loadLegacyCountdowns
+            ?? Self.loadLegacyCountdownsFromDevice
     }
 
     static func shouldRun(
@@ -29,26 +51,28 @@ struct LegacyCountdownMigration {
         into existingEvents: inout [CountdownEvent],
         storage: SharedEventStorage,
         now: Date = .now
-    ) {
+    ) -> LegacyCountdownMigrationOutcome {
         guard Self.shouldRun(
             for: existingEvents,
             didInitializeNativeStorage: storage.didCreateInitialEvent
-        ),
-              let defaults = UserDefaults(
-                suiteName: SharedEventStorage.appGroupIdentifier
-              ) else { return }
-        let jsonCountdowns = Self.decodeJSON(defaults.string(forKey: Self.countdownsKey))
-        let hiveCountdowns = (try? LegacyHiveCountdownReader().readFromDocuments().countdowns) ?? []
-        let countdowns = Self.merge(
-            jsonCountdowns: jsonCountdowns,
-            hiveCountdowns: hiveCountdowns
-        )
-        .sorted {
+        ) else { return .notRequired }
+
+        let loadedCountdowns: [LegacyCountdown]
+        switch loadLegacyCountdowns() {
+        case .failed:
+            return .failed
+        case .noLegacyData:
+            return .noLegacyData
+        case let .countdowns(countdowns):
+            loadedCountdowns = countdowns
+        }
+
+        let countdowns = loadedCountdowns.sorted {
             if $0.targetDate == $1.targetDate { return $0.id < $1.id }
             return $0.targetDate < $1.targetDate
         }
 
-        guard !countdowns.isEmpty else { return }
+        guard !countdowns.isEmpty else { return .noLegacyData }
 
         var importedEvents: [CountdownEvent] = []
         var savedImageFilenames: [String] = []
@@ -74,35 +98,89 @@ struct LegacyCountdownMigration {
         do {
             try storage.saveEvents(importedEvents)
             existingEvents = importedEvents
+            return .migrated(count: importedEvents.count)
         } catch {
             for filename in savedImageFilenames {
                 storage.deleteImage(named: filename)
             }
+            return .failed
         }
+    }
+
+    private static func loadLegacyCountdownsFromDevice() -> LegacyCountdownLoadResult {
+        guard let defaults = UserDefaults(
+            suiteName: SharedEventStorage.appGroupIdentifier
+        ) else { return .failed }
+
+        let jsonCountdowns: [LegacyCountdown]
+        if let storedJSON = defaults.object(forKey: countdownsKey) {
+            guard let json = storedJSON as? String,
+                  let decoded = decodeJSONStrict(json) else {
+                return .failed
+            }
+            jsonCountdowns = decoded
+        } else {
+            jsonCountdowns = []
+        }
+
+        let hiveCountdowns: [LegacyHiveCountdownRecord]
+        do {
+            let reader = LegacyHiveCountdownReader()
+            let boxURL = try LegacyHiveCountdownReader.boxURLInDocuments()
+            if FileManager.default.fileExists(atPath: boxURL.path) {
+                let result = try reader.readFromDocuments()
+                guard !result.stoppedAtInvalidFrame || result.validFrameCount > 0 else {
+                    return .failed
+                }
+                hiveCountdowns = result.countdowns
+            } else {
+                hiveCountdowns = []
+            }
+        } catch {
+            return .failed
+        }
+
+        let countdowns = merge(
+            jsonCountdowns: jsonCountdowns,
+            hiveCountdowns: hiveCountdowns
+        )
+        return countdowns.isEmpty ? .noLegacyData : .countdowns(countdowns)
     }
 
     static func decodeJSON(
         _ json: String?,
         timeZone: TimeZone = .current
     ) -> [LegacyCountdown] {
-        guard let json,
-              let data = json.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([LegacyJSONCountdown].self, from: data) else {
-            return []
-        }
-        return decoded.compactMap { countdown in
+        guard let json else { return [] }
+        return decodeJSONStrict(json, timeZone: timeZone) ?? []
+    }
+
+    static func decodeJSONStrict(
+        _ json: String,
+        timeZone: TimeZone = .current
+    ) -> [LegacyCountdown]? {
+        guard let data = json.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(
+                [LegacyJSONCountdown].self,
+                from: data
+              ) else { return nil }
+
+        var countdowns: [LegacyCountdown] = []
+        countdowns.reserveCapacity(decoded.count)
+        for countdown in decoded {
             guard let targetDate = parseFlutterDate(
                 countdown.startTime,
                 timeZone: timeZone
             ) else { return nil }
-            return LegacyCountdown(
+            countdowns.append(LegacyCountdown(
                 id: countdown.id,
                 title: countdown.title,
                 type: countdown.type,
                 targetDate: targetDate,
                 imageFilename: nil
-            )
+            ))
         }
+        return countdowns
     }
 
     static func merge(

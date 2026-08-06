@@ -21,14 +21,22 @@ struct LegacyHiveCountdownReader {
     private static let boxFilename = "hive-countdown-storage.hive"
     private static let countdownAdapterTypeID: UInt8 = 33 // Hive type 1 + 32
 
-    func readFromDocuments() throws -> LegacyHiveCountdownReadResult {
-        let documents = try FileManager.default.url(
+    static func boxURLInDocuments(
+        fileManager: FileManager = .default
+    ) throws -> URL {
+        let documents = try fileManager.url(
             for: .documentDirectory,
             in: .userDomainMask,
             appropriateFor: nil,
             create: false
         )
-        let boxURL = documents.appendingPathComponent(Self.boxFilename)
+        return documents.appendingPathComponent(Self.boxFilename)
+    }
+
+    func readFromDocuments(
+        fileManager: FileManager = .default
+    ) throws -> LegacyHiveCountdownReadResult {
+        let boxURL = try Self.boxURLInDocuments(fileManager: fileManager)
         let data = try Data(contentsOf: boxURL, options: .mappedIfSafe)
         return try decode(data)
     }

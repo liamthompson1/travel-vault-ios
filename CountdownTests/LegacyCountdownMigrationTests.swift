@@ -53,6 +53,27 @@ final class LegacyCountdownMigrationTests: XCTestCase {
         )
     }
 
+    func testStrictJSONRejectsWholeSourceWhenAnyDateIsInvalid() {
+        let json = """
+        [
+          {
+            "id": "valid",
+            "title": "Valid holiday",
+            "type": "trip",
+            "startTime": "2035-07-01 09:30:00.000"
+          },
+          {
+            "id": "invalid",
+            "title": "Invalid holiday",
+            "type": "trip",
+            "startTime": "not-a-date"
+          }
+        ]
+        """
+
+        XCTAssertNil(LegacyCountdownMigration.decodeJSONStrict(json))
+    }
+
     func testHiveDecoderReadsLatestCountdownFrameAndPhotoFilename() throws {
         let initial = HiveFixture.countdownFrame(
             key: "legacy-id",
@@ -267,6 +288,43 @@ final class LegacyCountdownMigrationTests: XCTestCase {
             LegacyCountdownMigration.shouldRun(
                 for: [CountdownEvent(title: "Native", targetDate: .now)],
                 didInitializeNativeStorage: false
+            )
+        )
+    }
+
+    func testMigrationFailureSuppressesSampleSoNextLaunchCanRetry() {
+        XCTAssertFalse(
+            EventStore.shouldCreateSample(
+                events: [],
+                didInitializeNativeStorage: false,
+                migrationOutcome: .failed
+            )
+        )
+    }
+
+    func testNoLegacyDataStillCreatesWelcomeSample() {
+        XCTAssertTrue(
+            EventStore.shouldCreateSample(
+                events: [],
+                didInitializeNativeStorage: false,
+                migrationOutcome: .noLegacyData
+            )
+        )
+    }
+
+    func testExistingOrInitializedStorageNeverCreatesWelcomeSample() {
+        XCTAssertFalse(
+            EventStore.shouldCreateSample(
+                events: [CountdownEvent(title: "Native", targetDate: .now)],
+                didInitializeNativeStorage: false,
+                migrationOutcome: nil
+            )
+        )
+        XCTAssertFalse(
+            EventStore.shouldCreateSample(
+                events: [],
+                didInitializeNativeStorage: true,
+                migrationOutcome: nil
             )
         )
     }
