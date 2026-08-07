@@ -11,6 +11,9 @@ final class EventStore {
     var activeEventID: UUID?
 
     private let storage: SharedEventStorage
+    private var imageDataCache: [String: Data] = [:]
+    @ObservationIgnored private var loadedImageFilenames: Set<String> = []
+    @ObservationIgnored private var imageLoadTasks: [String: Task<Void, Never>] = [:]
 
     init(storage: SharedEventStorage = .shared) {
         self.storage = storage
@@ -41,6 +44,8 @@ final class EventStore {
         applyUITestLifecycleFixturesIfNeeded()
         applyUITestActionButtonFixtureIfNeeded()
 #endif
+
+        preloadImages(for: events)
 
         // A widget can retain an empty installation snapshot until its next policy
         // refresh. Refresh whenever the app opens so existing widgets immediately
@@ -75,7 +80,16 @@ final class EventStore {
     }
 
     func imageData(for event: CountdownEvent) -> Data? {
-        storage.imageData(named: event.imageFilename)
+        guard let filename = event.imageFilename else { return nil }
+        if let cachedData = imageDataCache[filename] {
+            return cachedData
+        }
+        if loadedImageFilenames.contains(filename) {
+            return nil
+        }
+
+        loadImageIfNeeded(named: filename)
+        return nil
     }
 
     func image(for event: CountdownEvent) -> UIImage? {
@@ -93,14 +107,17 @@ final class EventStore {
         let previouslyHadImage = existingEvent?.imageFilename != nil
 
         if removesExistingImage {
+            removeCachedImage(named: updated.imageFilename)
             storage.deleteImage(named: updated.imageFilename)
             updated.imageFilename = nil
         }
 
         if let newImageData {
             let prepared = try EventImageProcessor.jpegData(from: newImageData)
+            removeCachedImage(named: updated.imageFilename)
             storage.deleteImage(named: updated.imageFilename)
             updated.imageFilename = try storage.saveImage(prepared, for: updated.id)
+            cacheImageData(prepared, named: updated.imageFilename)
         }
 
         if updated.isFeatured {
@@ -138,6 +155,7 @@ final class EventStore {
             "countdown_deleted",
             value: event.category.rawValue
         )
+        removeCachedImage(named: event.imageFilename)
         storage.deleteImage(named: event.imageFilename)
         events.removeAll { $0.id == event.id }
         if activeEventID == event.id { activeEventID = nil }
@@ -231,6 +249,44 @@ final class EventStore {
         Task {
             await LocalNotificationService.shared.synchronize(events: eventsSnapshot)
         }
+    }
+
+    private func preloadImages(for events: [CountdownEvent]) {
+        Set(events.compactMap(\.imageFilename)).forEach(loadImageIfNeeded)
+    }
+
+    private func loadImageIfNeeded(named filename: String) {
+        guard !loadedImageFilenames.contains(filename),
+              imageLoadTasks[filename] == nil else { return }
+
+        let storage = storage
+        imageLoadTasks[filename] = Task { [weak self] in
+            let data = await Task.detached(priority: .userInitiated) {
+                storage.imageData(named: filename)
+            }.value
+            guard !Task.isCancelled, let self else { return }
+
+            imageLoadTasks[filename] = nil
+            loadedImageFilenames.insert(filename)
+            guard events.contains(where: { $0.imageFilename == filename }) else {
+                return
+            }
+            imageDataCache[filename] = data
+        }
+    }
+
+    private func cacheImageData(_ data: Data, named filename: String?) {
+        guard let filename else { return }
+        imageLoadTasks.removeValue(forKey: filename)?.cancel()
+        loadedImageFilenames.insert(filename)
+        imageDataCache[filename] = data
+    }
+
+    private func removeCachedImage(named filename: String?) {
+        guard let filename else { return }
+        imageLoadTasks.removeValue(forKey: filename)?.cancel()
+        loadedImageFilenames.remove(filename)
+        imageDataCache.removeValue(forKey: filename)
     }
 
 #if DEBUG
