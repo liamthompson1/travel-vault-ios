@@ -24,6 +24,9 @@ final class EventStore {
                 into: &savedEvents,
                 storage: storage
             )
+            if let migrationOutcome {
+                CountdownAnalytics.trackLegacyMigration(migrationOutcome)
+            }
             if case .migrated = migrationOutcome {
                 storage.didCreateInitialEvent = true
             }
@@ -76,7 +79,8 @@ final class EventStore {
         migrationOutcome: LegacyCountdownMigrationOutcome?
     ) -> Bool {
         guard events.isEmpty, !didInitializeNativeStorage else { return false }
-        return migrationOutcome != .failed
+        if case .failed = migrationOutcome { return false }
+        return true
     }
 
     var sortedEvents: [CountdownEvent] {

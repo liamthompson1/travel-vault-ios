@@ -8,17 +8,37 @@ struct LegacyCountdown: Equatable, Sendable {
     var imageFilename: String?
 }
 
+enum LegacyCountdownMigrationFailure: String, Equatable, Sendable {
+    case appGroupUnavailable = "app-group-unavailable"
+    case invalidJSON = "invalid-json"
+    case hiveLocationUnavailable = "hive-location-unavailable"
+    case hiveReadFailed = "hive-read-failed"
+    case hiveDecodeFailed = "hive-decode-failed"
+    case eventSaveFailed = "event-save-failed"
+}
+
 enum LegacyCountdownMigrationOutcome: Equatable, Sendable {
     case notRequired
-    case noLegacyData
-    case migrated(count: Int)
-    case failed
+    case noLegacyData(hiveDiscardedCount: Int)
+    case migrated(
+        count: Int,
+        jsonCount: Int,
+        hiveCount: Int,
+        hiveDiscardedCount: Int,
+        photoCount: Int
+    )
+    case failed(reason: LegacyCountdownMigrationFailure)
 }
 
 enum LegacyCountdownLoadResult: Equatable, Sendable {
-    case noLegacyData
-    case countdowns([LegacyCountdown])
-    case failed
+    case noLegacyData(hiveDiscardedCount: Int)
+    case countdowns(
+        [LegacyCountdown],
+        jsonCount: Int,
+        hiveCount: Int,
+        hiveDiscardedCount: Int
+    )
+    case failed(reason: LegacyCountdownMigrationFailure)
 }
 
 struct LegacyCountdownMigration {
@@ -58,13 +78,24 @@ struct LegacyCountdownMigration {
         ) else { return .notRequired }
 
         let loadedCountdowns: [LegacyCountdown]
+        let jsonCount: Int
+        let hiveCount: Int
+        let hiveDiscardedCount: Int
         switch loadLegacyCountdowns() {
-        case .failed:
-            return .failed
-        case .noLegacyData:
-            return .noLegacyData
-        case let .countdowns(countdowns):
+        case let .failed(reason):
+            return .failed(reason: reason)
+        case let .noLegacyData(discardedCount):
+            return .noLegacyData(hiveDiscardedCount: discardedCount)
+        case let .countdowns(
+            countdowns,
+            loadedJSONCount,
+            loadedHiveCount,
+            discardedCount
+        ):
             loadedCountdowns = countdowns
+            jsonCount = loadedJSONCount
+            hiveCount = loadedHiveCount
+            hiveDiscardedCount = discardedCount
         }
 
         let countdowns = loadedCountdowns.sorted {
@@ -72,7 +103,9 @@ struct LegacyCountdownMigration {
             return $0.targetDate < $1.targetDate
         }
 
-        guard !countdowns.isEmpty else { return .noLegacyData }
+        guard !countdowns.isEmpty else {
+            return .noLegacyData(hiveDiscardedCount: hiveDiscardedCount)
+        }
 
         var importedEvents: [CountdownEvent] = []
         var savedImageFilenames: [String] = []
@@ -98,53 +131,75 @@ struct LegacyCountdownMigration {
         do {
             try storage.saveEvents(importedEvents)
             existingEvents = importedEvents
-            return .migrated(count: importedEvents.count)
+            return .migrated(
+                count: importedEvents.count,
+                jsonCount: jsonCount,
+                hiveCount: hiveCount,
+                hiveDiscardedCount: hiveDiscardedCount,
+                photoCount: savedImageFilenames.count
+            )
         } catch {
             for filename in savedImageFilenames {
                 storage.deleteImage(named: filename)
             }
-            return .failed
+            return .failed(reason: .eventSaveFailed)
         }
     }
 
     private static func loadLegacyCountdownsFromDevice() -> LegacyCountdownLoadResult {
         guard let defaults = UserDefaults(
             suiteName: SharedEventStorage.appGroupIdentifier
-        ) else { return .failed }
+        ) else { return .failed(reason: .appGroupUnavailable) }
 
         let jsonCountdowns: [LegacyCountdown]
         if let storedJSON = defaults.object(forKey: countdownsKey) {
             guard let json = storedJSON as? String,
                   let decoded = decodeJSONStrict(json) else {
-                return .failed
+                return .failed(reason: .invalidJSON)
             }
             jsonCountdowns = decoded
         } else {
             jsonCountdowns = []
         }
 
-        let hiveCountdowns: [LegacyHiveCountdownRecord]
+        let boxURL: URL
         do {
-            let reader = LegacyHiveCountdownReader()
-            let boxURL = try LegacyHiveCountdownReader.boxURLInDocuments()
-            if FileManager.default.fileExists(atPath: boxURL.path) {
+            boxURL = try LegacyHiveCountdownReader.boxURLInDocuments()
+        } catch {
+            return .failed(reason: .hiveLocationUnavailable)
+        }
+
+        let hiveCountdowns: [LegacyHiveCountdownRecord]
+        let hiveDiscardedCount: Int
+        if FileManager.default.fileExists(atPath: boxURL.path) {
+            do {
+                let reader = LegacyHiveCountdownReader()
                 let result = try reader.readFromDocuments()
                 guard !result.stoppedAtInvalidFrame || result.validFrameCount > 0 else {
-                    return .failed
+                    return .failed(reason: .hiveDecodeFailed)
                 }
                 hiveCountdowns = result.countdowns
-            } else {
-                hiveCountdowns = []
+                hiveDiscardedCount = result.discardedValueCount
+            } catch {
+                return .failed(reason: .hiveReadFailed)
             }
-        } catch {
-            return .failed
+        } else {
+            hiveCountdowns = []
+            hiveDiscardedCount = 0
         }
 
         let countdowns = merge(
             jsonCountdowns: jsonCountdowns,
             hiveCountdowns: hiveCountdowns
         )
-        return countdowns.isEmpty ? .noLegacyData : .countdowns(countdowns)
+        return countdowns.isEmpty
+            ? .noLegacyData(hiveDiscardedCount: hiveDiscardedCount)
+            : .countdowns(
+                countdowns,
+                jsonCount: jsonCountdowns.count,
+                hiveCount: hiveCountdowns.count,
+                hiveDiscardedCount: hiveDiscardedCount
+            )
     }
 
     static func decodeJSON(

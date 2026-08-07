@@ -11,6 +11,7 @@ struct LegacyHiveCountdownRecord: Equatable, Sendable {
 struct LegacyHiveCountdownReadResult: Sendable {
     let countdowns: [LegacyHiveCountdownRecord]
     let validFrameCount: Int
+    let discardedValueCount: Int
     let stoppedAtInvalidFrame: Bool
 }
 
@@ -96,6 +97,7 @@ struct LegacyHiveCountdownReader {
         return LegacyHiveCountdownReadResult(
             countdowns: countdowns,
             validFrameCount: validFrameCount,
+            discardedValueCount: latestValues.count - countdowns.count,
             stoppedAtInvalidFrame: stoppedAtInvalidFrame
         )
     }

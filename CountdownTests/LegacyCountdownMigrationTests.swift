@@ -8,6 +8,7 @@ final class LegacyCountdownMigrationTests: XCTestCase {
         let result = try LegacyHiveCountdownReader().decode(data)
 
         XCTAssertFalse(result.stoppedAtInvalidFrame)
+        XCTAssertEqual(result.discardedValueCount, 0)
         XCTAssertEqual(
             result.countdowns,
             [
@@ -124,6 +125,16 @@ final class LegacyCountdownMigrationTests: XCTestCase {
         let result = try LegacyHiveCountdownReader().decode(countdown + deletion)
 
         XCTAssertEqual(result.validFrameCount, 2)
+        XCTAssertTrue(result.countdowns.isEmpty)
+    }
+
+    func testHiveDecoderReportsLiveValuesThatDoNotMatchCountdownSchema() throws {
+        let result = try LegacyHiveCountdownReader().decode(
+            HiveFixture.nonCountdownFrame(key: "unexpected")
+        )
+
+        XCTAssertEqual(result.validFrameCount, 1)
+        XCTAssertEqual(result.discardedValueCount, 1)
         XCTAssertTrue(result.countdowns.isEmpty)
     }
 
@@ -297,7 +308,7 @@ final class LegacyCountdownMigrationTests: XCTestCase {
             EventStore.shouldCreateSample(
                 events: [],
                 didInitializeNativeStorage: false,
-                migrationOutcome: .failed
+                migrationOutcome: .failed(reason: .hiveReadFailed)
             )
         )
     }
@@ -307,7 +318,7 @@ final class LegacyCountdownMigrationTests: XCTestCase {
             EventStore.shouldCreateSample(
                 events: [],
                 didInitializeNativeStorage: false,
-                migrationOutcome: .noLegacyData
+                migrationOutcome: .noLegacyData(hiveDiscardedCount: 0)
             )
         )
     }
@@ -366,6 +377,12 @@ private enum HiveFixture {
 
     static func deletionFrame(key: String) -> Data {
         frame(key: key, value: nil)
+    }
+
+    static func nonCountdownFrame(key: String) -> Data {
+        var value = Data()
+        value.appendHiveString("unexpected-value")
+        return frame(key: key, value: value)
     }
 
     private static func frame(key: String, value: Data?) -> Data {

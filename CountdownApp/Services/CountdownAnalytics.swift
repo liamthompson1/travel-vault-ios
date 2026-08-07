@@ -201,6 +201,56 @@ enum CountdownAnalytics {
         trackAutomatic("completion", value: completion.rawValue)
     }
 
+    static func trackLegacyMigration(_ outcome: LegacyCountdownMigrationOutcome) {
+        trackAutomatic("legacy_migration_attempted", value: "true")
+
+        switch outcome {
+        case .notRequired:
+            trackAutomatic("legacy_migration_outcome", value: "not-required")
+        case let .noLegacyData(hiveDiscardedCount):
+            trackAutomatic("legacy_migration_outcome", value: "no-legacy-data")
+            trackAutomatic(
+                "legacy_migration_hive_discarded_count",
+                value: String(hiveDiscardedCount)
+            )
+        case let .migrated(
+            count,
+            jsonCount,
+            hiveCount,
+            hiveDiscardedCount,
+            photoCount
+        ):
+            trackAutomatic("legacy_migration_outcome", value: "migrated")
+            trackAutomatic("legacy_migration_count", value: String(count))
+            trackAutomatic(
+                "legacy_migration_json_count",
+                value: String(jsonCount)
+            )
+            trackAutomatic(
+                "legacy_migration_hive_count",
+                value: String(hiveCount)
+            )
+            trackAutomatic(
+                "legacy_migration_hive_discarded_count",
+                value: String(hiveDiscardedCount)
+            )
+            trackAutomatic(
+                "legacy_migration_photo_count",
+                value: String(photoCount)
+            )
+        case let .failed(reason):
+            trackAutomatic("legacy_migration_outcome", value: "failed")
+            trackAutomatic(
+                "legacy_migration_failure_reason",
+                value: reason.rawValue
+            )
+            trackError(
+                code: "legacy-migration-\(reason.rawValue)",
+                component: "legacy-migration"
+            )
+        }
+    }
+
     static func trackCustomerState(_ state: CustomerState) {
         HEHAAnalytics.trackCustomerState(state)
     }
