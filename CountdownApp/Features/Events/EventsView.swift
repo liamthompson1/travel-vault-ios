@@ -213,17 +213,13 @@ struct PastEventsView: View {
                                 .listRowBackground(Color.clear)
                         } else {
                             ForEach(filteredEvents) { event in
-                                NavigationLink(value: event.id) {
+                                Button {
+                                    path.append(event.id)
+                                } label: {
                                     EventRow(event: event)
                                         .contentShape(Rectangle())
                                 }
-                                .simultaneousGesture(TapGesture().onEnded {
-                                    CountdownAnalytics.trackClick(
-                                        "past_countdown_opened",
-                                        value: event.category.rawValue
-                                    )
-                                    CountdownAnalytics.trackCountdownViewed(event)
-                                })
+                                .buttonStyle(.plain)
                                 .accessibilityIdentifier("past-countdown-row-\(event.id.uuidString)")
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button(role: .destructive) { store.delete(event) } label: {
@@ -246,6 +242,14 @@ struct PastEventsView: View {
                     eventID: id,
                     analyticsScreen: .past
                 )
+                .onAppear {
+                    guard let event = store.event(id: id) else { return }
+                    CountdownAnalytics.trackClick(
+                        "past_countdown_opened",
+                        value: event.category.rawValue
+                    )
+                    CountdownAnalytics.trackCountdownViewed(event)
+                }
             }
             .toolbar {
                 ToolbarItem(placement: .principal) {
