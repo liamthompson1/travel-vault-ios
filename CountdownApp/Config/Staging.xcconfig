@@ -1,0 +1,3 @@
+TRAVELLER_KEY = IpAJQ8y5phlJh7YQikufql9ZHd5lWKx8UsYVGeK2y6IYGyAr
+TRAVELLER_URL = https:/$()/apigw-staging.holidayextras.com/traveller-api/graphql
+FIREBASE_API_KEY = AIzaSyCRQD-qUdCMPvapilhrXr387pucAR70G7w
