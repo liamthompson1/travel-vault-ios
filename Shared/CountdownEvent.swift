@@ -130,7 +130,19 @@ struct CountdownEvent: Codable, Hashable, Identifiable, Sendable {
                 for: target,
                 calendar: calendar
            ) {
-            return now < endBoundary ? .onHoliday : .welcomeHome
+            if now < endBoundary {
+                return .onHoliday
+            }
+
+            if let welcomeHomeBoundary = calendar.date(
+                byAdding: .day,
+                value: 1,
+                to: endBoundary
+            ), now < welcomeHomeBoundary {
+                return .welcomeHome
+            }
+
+            return .completed
         }
 
         return calendar.isDate(target, inSameDayAs: now)
