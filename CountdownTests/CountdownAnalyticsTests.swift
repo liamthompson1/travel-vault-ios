@@ -47,27 +47,27 @@ final class CountdownAnalyticsTests: XCTestCase {
         XCTAssertTrue(serializedEvents.contains("holiday_extras_linked:true"))
         XCTAssertTrue(
             serializedEvents.contains(
-                "holiday_extras_trip_created:private-trip-id"
+                "holiday_extras_trip_created:true"
             )
         )
         XCTAssertTrue(
-            serializedEvents.contains("holiday_departure_airport:LHR")
+            serializedEvents.contains("holiday_departure_airport:present")
         )
         XCTAssertTrue(
-            serializedEvents.contains("holiday_arrival_airport:PMI")
+            serializedEvents.contains("holiday_arrival_airport:present")
         )
         XCTAssertTrue(
-            serializedEvents.contains("holiday_outbound_flight:SECRET123")
+            serializedEvents.contains("holiday_outbound_flight:present")
         )
         XCTAssertTrue(
-            serializedEvents.contains("holiday_destination:Secret villa")
+            serializedEvents.contains("holiday_destination:present")
         )
         XCTAssertTrue(
             serializedEvents.contains(
-                "holiday_extras_email:private@example.com"
+                "holiday_extras_email:present"
             )
         )
-        XCTAssertTrue(serializedEvents.contains("trip_id:private-trip-id"))
+        XCTAssertTrue(serializedEvents.contains("trip_id:present"))
         XCTAssertTrue(
             recordedEvents.contains(
                 CountdownAnalytics.RecordedEvent(
@@ -85,7 +85,13 @@ final class CountdownAnalyticsTests: XCTestCase {
         for privateValue in [
             event.title,
             "private-photo.jpg",
-            "Private Airline"
+            "Private Airline",
+            "private@example.com",
+            "private-trip-id",
+            "LHR",
+            "PMI",
+            "SECRET123",
+            "Secret villa"
         ] {
             XCTAssertFalse(serializedEvents.contains(privateValue))
         }
@@ -155,7 +161,7 @@ final class CountdownAnalyticsTests: XCTestCase {
 
         XCTAssertTrue(
             recordedEvents.contains(
-                .init(kind: .capture, name: "pinyata_input_text", value: input)
+                .init(kind: .capture, name: "pinyata_input_text", value: "present")
             )
         )
         XCTAssertTrue(
@@ -163,7 +169,7 @@ final class CountdownAnalyticsTests: XCTestCase {
                 .init(
                     kind: .capture,
                     name: "pinyata_result_title",
-                    value: "Iceland escape 🇮🇸"
+                    value: "present"
                 )
             )
         )
@@ -172,7 +178,7 @@ final class CountdownAnalyticsTests: XCTestCase {
                 .init(
                     kind: .capture,
                     name: "pinyata_result_outbound_flight",
-                    value: "FI471"
+                    value: "present"
                 )
             )
         )
@@ -211,9 +217,14 @@ final class CountdownAnalyticsTests: XCTestCase {
                 .init(
                     kind: .capture,
                     name: "pinyata_screenshot_ocr_text",
-                    value: "Flight to Paris at 10:30"
+                    value: "present"
                 )
             )
+        )
+        XCTAssertFalse(
+            recordedEvents.contains(where: {
+                $0.value?.contains("Paris") == true
+            })
         )
     }
 }
