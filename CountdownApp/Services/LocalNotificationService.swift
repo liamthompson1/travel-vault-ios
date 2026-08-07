@@ -58,19 +58,26 @@ actor LocalNotificationService {
         }
         guard !enabledEvents.isEmpty else { return }
 
-        let perEventBudget = max(4, maximumScheduledNotifications / enabledEvents.count)
         var candidates: [NotificationCandidate] = []
+        let dateGroups = enabledEvents.map { event in
+            notificationDates(
+                for: event,
+                settings: event.notificationSettings ?? .off,
+                now: now
+            )
+        }
+        let selectedDateGroups = fairlyBudgetedDates(
+            dateGroups,
+            limit: maximumScheduledNotifications
+        )
 
-        for event in enabledEvents {
-            let settings = event.notificationSettings ?? .off
-            let dates = notificationDates(for: event, settings: settings, now: now)
-            let selectedDates = budgetedDates(dates, limit: perEventBudget)
+        for (event, selectedDates) in zip(enabledEvents, selectedDateGroups) {
             candidates.append(contentsOf: selectedDates.map {
                 NotificationCandidate(event: event, date: $0)
             })
         }
 
-        for candidate in candidates.sorted(by: { $0.date < $1.date }).prefix(maximumScheduledNotifications) {
+        for candidate in candidates.sorted(by: { $0.date < $1.date }) {
             let content = UNMutableNotificationContent()
             content.title = candidate.event.title
             content.body = candidate.event.statusText(at: candidate.date)
@@ -140,9 +147,40 @@ actor LocalNotificationService {
     }
 
     func budgetedDates(_ dates: [Date], limit: Int) -> [Date] {
+        guard limit > 0 else { return [] }
         guard dates.count > limit, let finalDate = dates.last else { return dates }
         let upcoming = Array(dates.prefix(max(0, limit - 1)))
         return upcoming.contains(finalDate) ? upcoming : upcoming + [finalDate]
+    }
+
+    func fairlyBudgetedDates(
+        _ dateGroups: [[Date]],
+        limit: Int
+    ) -> [[Date]] {
+        guard limit > 0 else { return dateGroups.map { _ in [] } }
+
+        let orderedIndices = dateGroups.indices.sorted { lhs, rhs in
+            guard let leftDate = dateGroups[lhs].first else { return false }
+            guard let rightDate = dateGroups[rhs].first else { return true }
+            return leftDate < rightDate
+        }
+        var counts = Array(repeating: 0, count: dateGroups.count)
+        var remaining = limit
+
+        while remaining > 0 {
+            var allocatedInRound = false
+            for index in orderedIndices where remaining > 0 {
+                guard counts[index] < dateGroups[index].count else { continue }
+                counts[index] += 1
+                remaining -= 1
+                allocatedInRound = true
+            }
+            guard allocatedInRound else { break }
+        }
+
+        return zip(dateGroups, counts).map { dates, count in
+            budgetedDates(dates, limit: count)
+        }
     }
 }
 
