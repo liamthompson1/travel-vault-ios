@@ -12,3 +12,7 @@ xcuserdata/
 
 # Local package-resolution state; the app workspace owns the committed lockfile.
 /Packages/*/Package.resolved
+
+# Local app credentials. Commit only the matching .example templates.
+/CountdownApp/Config/Prod.xcconfig
+/CountdownApp/Config/Staging.xcconfig
