@@ -14,9 +14,29 @@ final class EventStore {
 
     init(storage: SharedEventStorage = .shared) {
         self.storage = storage
-        let savedEvents = storage.loadEvents()
+        var savedEvents = storage.loadEvents()
+        var migrationOutcome: LegacyCountdownMigrationOutcome?
+        if LegacyCountdownMigration.shouldRun(
+            for: savedEvents,
+            didInitializeNativeStorage: storage.didCreateInitialEvent
+        ) {
+            migrationOutcome = LegacyCountdownMigration().migrate(
+                into: &savedEvents,
+                storage: storage
+            )
+            if let migrationOutcome {
+                CountdownAnalytics.trackLegacyMigration(migrationOutcome)
+            }
+            if case .migrated = migrationOutcome {
+                storage.didCreateInitialEvent = true
+            }
+        }
 
-        if savedEvents.isEmpty, !storage.didCreateInitialEvent {
+        if Self.shouldCreateSample(
+            events: savedEvents,
+            didInitializeNativeStorage: storage.didCreateInitialEvent,
+            migrationOutcome: migrationOutcome
+        ) {
             let target = Calendar.current.date(byAdding: .day, value: 90, to: .now) ?? .now
             let sample = CountdownEvent(
                 title: "Summer holiday",
@@ -51,6 +71,16 @@ final class EventStore {
         Task {
             await LocalNotificationService.shared.synchronize(events: eventsSnapshot)
         }
+    }
+
+    nonisolated static func shouldCreateSample(
+        events: [CountdownEvent],
+        didInitializeNativeStorage: Bool,
+        migrationOutcome: LegacyCountdownMigrationOutcome?
+    ) -> Bool {
+        guard events.isEmpty, !didInitializeNativeStorage else { return false }
+        if case .failed = migrationOutcome { return false }
+        return true
     }
 
     var sortedEvents: [CountdownEvent] {

@@ -37,7 +37,7 @@ targets:
       path: CountdownApp/Info.plist
       properties:
         CFBundleDisplayName: Countdown
-        CFBundleShortVersionString: "1.0"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "1"
         ITSAppUsesNonExemptEncryption: false
         TRAVELLER_KEY: "$(TRAVELLER_KEY)"
@@ -67,7 +67,7 @@ targets:
         PRODUCT_NAME: Countdown
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "5.0.0"
         CURRENT_PROJECT_VERSION: "1"
       configs:
         Debug-Staging:
@@ -91,7 +91,7 @@ targets:
       path: CountdownWidget/Info.plist
       properties:
         CFBundleDisplayName: Countdown Widget
-        CFBundleShortVersionString: "1.0"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "1"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -106,7 +106,7 @@ targets:
         PRODUCT_NAME: CountdownWidget
         APPLICATION_EXTENSION_API_ONLY: YES
         SKIP_INSTALL: YES
-        MARKETING_VERSION: "1.0"
+        MARKETING_VERSION: "5.0.0"
         CURRENT_PROJECT_VERSION: "1"
 
   CountdownTests:

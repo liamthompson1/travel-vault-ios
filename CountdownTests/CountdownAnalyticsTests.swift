@@ -111,6 +111,62 @@ final class CountdownAnalyticsTests: XCTestCase {
         )
     }
 
+    func testLegacyMigrationTrackingContainsOnlyAggregateDiagnostics() {
+        var recordedEvents: [CountdownAnalytics.RecordedEvent] = []
+        CountdownAnalytics.eventObserver = { recordedEvents.append($0) }
+
+        CountdownAnalytics.trackLegacyMigration(
+            .migrated(
+                count: 3,
+                jsonCount: 2,
+                hiveCount: 3,
+                hiveDiscardedCount: 1,
+                photoCount: 2
+            )
+        )
+
+        XCTAssertTrue(recordedEvents.contains(
+            .init(kind: .automatic, name: "legacy_migration_outcome", value: "migrated")
+        ))
+        XCTAssertTrue(recordedEvents.contains(
+            .init(kind: .automatic, name: "legacy_migration_count", value: "3")
+        ))
+        XCTAssertTrue(recordedEvents.contains(
+            .init(
+                kind: .automatic,
+                name: "legacy_migration_hive_discarded_count",
+                value: "1"
+            )
+        ))
+    }
+
+    func testLegacyMigrationFailureTracksReasonAndError() {
+        var recordedEvents: [CountdownAnalytics.RecordedEvent] = []
+        CountdownAnalytics.eventObserver = { recordedEvents.append($0) }
+
+        CountdownAnalytics.trackLegacyMigration(
+            .failed(reason: .hiveDecodeFailed)
+        )
+
+        XCTAssertTrue(recordedEvents.contains(
+            .init(kind: .automatic, name: "legacy_migration_outcome", value: "failed")
+        ))
+        XCTAssertTrue(recordedEvents.contains(
+            .init(
+                kind: .automatic,
+                name: "legacy_migration_failure_reason",
+                value: "hive-decode-failed"
+            )
+        ))
+        XCTAssertTrue(recordedEvents.contains(
+            .init(
+                kind: .error,
+                name: "legacy-migration-hive-decode-failed",
+                value: "legacy-migration"
+            )
+        ))
+    }
+
     func testPinyataTrackingIncludesSubmittedInputGeneratedFieldsAndCompletion() {
         var recordedEvents: [CountdownAnalytics.RecordedEvent] = []
         CountdownAnalytics.eventObserver = { recordedEvents.append($0) }
