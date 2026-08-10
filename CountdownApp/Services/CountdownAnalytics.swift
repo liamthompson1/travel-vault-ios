@@ -131,7 +131,7 @@ enum CountdownAnalytics {
             let orion = await OrionAnalyticsHandler.create(
                 appGroup: SharedEventStorage.appGroupIdentifier,
                 launchTimestamp: CountdownAppDelegate.launchTimestamp,
-                isProduction: true,
+                isProduction: analyticsEnvironment == "production",
                 serviceName: "countdownapp",
                 pageSystem: .countdownApp,
                 authStateProvider: { hasIdentifiedHolidayExtrasUser }
@@ -184,9 +184,14 @@ enum CountdownAnalytics {
     }
 
     static func trackCapture(_ name: String, value: String? = nil) {
+        let redactedValue = redactedCaptureValue(value)
         enqueue(
-            .capture(name: name, value: value),
-            recorded: RecordedEvent(kind: .capture, name: name, value: value)
+            .capture(name: name, value: redactedValue),
+            recorded: RecordedEvent(
+                kind: .capture,
+                name: name,
+                value: redactedValue
+            )
         )
     }
 
@@ -651,10 +656,10 @@ enum CountdownAnalytics {
         trackAutomatic("countdown_created", value: event.category.rawValue)
         trackCompletion(.countdownCreated)
         trackCountdownState(event)
-        if let tripID = event.holidayExtrasTripID {
+        if event.holidayExtrasTripID != nil {
             trackAutomatic(
                 "holiday_extras_trip_created",
-                value: tripID
+                value: "true"
             )
             trackCompletion(.holidayExtrasTripCreated)
         }
@@ -668,8 +673,8 @@ enum CountdownAnalytics {
 
     private static func trackCountdownState(_ event: CountdownEvent) {
         trackAutomatic(
-            "countdown_target_date",
-            value: analyticsDate(event.targetDate)
+            "countdown_target_timing",
+            value: targetTiming(event.targetDate)
         )
         trackAutomatic(
             "countdown_has_return_date",
@@ -677,8 +682,17 @@ enum CountdownAnalytics {
         )
         if let endDate = event.endDate {
             trackAutomatic(
-                "countdown_return_date",
-                value: analyticsDate(endDate)
+                "countdown_duration_days",
+                value: String(
+                    max(
+                        Calendar.current.dateComponents(
+                            [.day],
+                            from: event.targetDate,
+                            to: endDate
+                        ).day ?? 0,
+                        0
+                    )
+                )
             )
         }
         trackAutomatic(
@@ -770,7 +784,7 @@ enum CountdownAnalytics {
 
     static func trackHolidayExtrasLinked(email: String, tripID: String) {
         trackAutomatic("holiday_extras_linked", value: "true")
-        trackAutomatic("holiday_extras_trip_created", value: tripID)
+        trackAutomatic("holiday_extras_trip_created", value: "true")
         trackCompletion(.holidayExtrasTripCreated)
         trackCompletion(.holidayExtrasTripLinked)
         trackHolidayExtrasIdentity(email: email, tripID: tripID)
@@ -821,8 +835,24 @@ enum CountdownAnalytics {
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     }
 
-    private static func analyticsDate(_ date: Date) -> String {
-        String(ISO8601DateFormatter().string(from: date).prefix(10))
+    private static var analyticsEnvironment: String {
+        (Bundle.main.object(forInfoDictionaryKey: "ANALYTICS_ENVIRONMENT") as? String)?
+            .lowercased() ?? "staging"
+    }
+
+    private static func redactedCaptureValue(_ value: String?) -> String? {
+        guard let value else { return nil }
+        return value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "empty"
+            : "present"
+    }
+
+    private static func targetTiming(_ date: Date, now: Date = .now) -> String {
+        let calendar = Calendar.current
+        if calendar.isDate(date, inSameDayAs: now) {
+            return "today"
+        }
+        return date < now ? "past" : "future"
     }
 
     private static func enqueue(

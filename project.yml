@@ -71,7 +71,7 @@ targets:
         CURRENT_PROJECT_VERSION: "1"
       configs:
         Debug-Staging:
-          ANALYTICS_ENVIRONMENT: production
+          ANALYTICS_ENVIRONMENT: staging
         Debug-Prod:
           ANALYTICS_ENVIRONMENT: production
         Release:
