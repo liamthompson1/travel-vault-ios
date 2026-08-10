@@ -40,6 +40,56 @@ final class LocalNotificationServiceTests: XCTestCase {
         XCTAssertEqual(selected.last, dates.last)
     }
 
+    func testGlobalBudgetAllocatesRemindersAcrossEveryEvent() async throws {
+        let start = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-20T09:00:00Z")
+        )
+        let calendar = Calendar(identifier: .gregorian)
+        let dateGroups = (0..<16).map { eventOffset in
+            (1...8).compactMap { reminderOffset in
+                calendar.date(
+                    byAdding: .day,
+                    value: eventOffset + reminderOffset,
+                    to: start
+                )
+            }
+        }
+
+        let selected = await LocalNotificationService.shared.fairlyBudgetedDates(
+            dateGroups,
+            limit: 60
+        )
+
+        XCTAssertEqual(selected.flatMap { $0 }.count, 60)
+        XCTAssertTrue(selected.allSatisfy { !$0.isEmpty })
+        XCTAssertLessThanOrEqual(
+            (selected.map(\.count).max() ?? 0) - (selected.map(\.count).min() ?? 0),
+            1
+        )
+        for (original, budgeted) in zip(dateGroups, selected) {
+            XCTAssertEqual(budgeted.last, original.last)
+        }
+    }
+
+    func testGlobalBudgetPrioritisesSoonestEventsWhenEventCountExceedsLimit() async throws {
+        let start = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-20T09:00:00Z")
+        )
+        let calendar = Calendar(identifier: .gregorian)
+        let dateGroups = (1...61).compactMap { dayOffset in
+            calendar.date(byAdding: .day, value: dayOffset, to: start).map { [$0] }
+        }
+
+        let selected = await LocalNotificationService.shared.fairlyBudgetedDates(
+            dateGroups,
+            limit: 60
+        )
+
+        XCTAssertEqual(selected.flatMap { $0 }.count, 60)
+        XCTAssertTrue(selected.prefix(60).allSatisfy { $0.count == 1 })
+        XCTAssertTrue(selected[60].isEmpty)
+    }
+
     func testYearlyCountdownSchedulesAgainstNextOccurrence() async throws {
         let calendar = Calendar.current
         let now = try XCTUnwrap(calendar.date(from: DateComponents(
