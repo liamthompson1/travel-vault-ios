@@ -105,7 +105,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertTrue(magicRoute.isHittable)
         magicRoute.tap()
 
-        XCTAssertTrue(app.navigationBars["Pinyata Magic"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.navigationBars["Piñata Magic"].waitForExistence(timeout: 3))
         let input = app.textViews["pinyata-magic-input"]
         XCTAssertTrue(input.waitForExistence(timeout: 3))
         input.tap()
@@ -135,7 +135,7 @@ final class CountdownTripFlowUITests: XCTestCase {
 
         app.buttons["pinyata-change-details"].tap()
         XCTAssertTrue(input.waitForExistence(timeout: 3))
-        let backToSummary = app.navigationBars["Pinyata Magic"]
+        let backToSummary = app.navigationBars["Piñata Magic"]
             .buttons["Back to summary"]
         XCTAssertTrue(backToSummary.waitForExistence(timeout: 3))
         backToSummary.tap()
@@ -182,7 +182,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertTrue(outboundResult.waitForExistence(timeout: 3))
         XCTAssertTrue(
             outboundResult.label.localizedCaseInsensitiveContains("Predicted"),
-            "The flight Pinyata predicted should be marked in the outbound list"
+            "The flight Piñata predicted should be marked in the outbound list"
         )
         outboundResult.tap()
 
@@ -196,7 +196,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertTrue(returnResult.waitForExistence(timeout: 3))
         XCTAssertTrue(
             returnResult.label.localizedCaseInsensitiveContains("Predicted"),
-            "The flight Pinyata predicted should be marked in the return list"
+            "The flight Piñata predicted should be marked in the return list"
         )
         returnResult.tap()
 
@@ -222,7 +222,7 @@ final class CountdownTripFlowUITests: XCTestCase {
             app.swipeUp()
         }
         XCTAssertTrue(create.isHittable)
-        capture("Pinyata Magic proposal")
+        capture("Piñata Magic proposal")
         create.tap()
 
         assertCountdownTitle(prefix: "Barcelona", emoji: "🇪🇸")
@@ -276,7 +276,7 @@ final class CountdownTripFlowUITests: XCTestCase {
                 .waitForExistence(timeout: 3)
         )
         scrollToHittable(app.buttons["pinyata-choose-flights"])
-        capture("Pinyata booking import proposal")
+        capture("Piñata booking import proposal")
 
         let create = app.buttons["pinyata-magic-create"]
         for _ in 0..<5 where !create.exists || !create.isHittable {
@@ -300,7 +300,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         scrollToHittable(departureSelector)
         XCTAssertTrue(departureSelector.waitForExistence(timeout: 3))
         XCTAssertTrue(
-            app.staticTexts["Pinyata predicted these flights"].exists
+            app.staticTexts["Piñata predicted these flights"].exists
         )
         departureSelector.tap()
         XCTAssertTrue(app.navigationBars["Flying from"].waitForExistence(timeout: 3))
@@ -323,7 +323,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         )
         XCTAssertTrue(app.buttons["editor-trip-staying-selector"].exists)
         XCTAssertFalse(app.switches["Add trip details"].exists)
-        capture("Pinyata predicted trip editor")
+        capture("Piñata predicted trip editor")
     }
 
     func testPinyataMagicImportsAirlineAndTimesAndVerifiesBothFlights() {
@@ -372,7 +372,7 @@ final class CountdownTripFlowUITests: XCTestCase {
             ).count,
             0
         )
-        capture("Pinyata OCR flights verified")
+        capture("Piñata OCR flights verified")
     }
 
     func testPinyataMagicTripWithoutAirportCollectsItAndFindsFlights() {
@@ -423,7 +423,7 @@ final class CountdownTripFlowUITests: XCTestCase {
             ).firstMatch.exists
         )
         XCTAssertTrue(app.staticTexts["LHR → BCN"].exists)
-        capture("Pinyata collects departure airport before flight lookup")
+        capture("Piñata collects departure airport before flight lookup")
     }
 
     func testPinyataMagicIcelandUsesKeflavikNotIcheon() {
@@ -478,7 +478,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertTrue(
             keflavik.label.localizedCaseInsensitiveContains("KEF")
         )
-        capture("Pinyata outbound flight selection")
+        capture("Piñata outbound flight selection")
         keflavik.tap()
 
         XCTAssertTrue(
@@ -487,7 +487,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         )
         let returnFlight = app.buttons["pinyata-flight-result-FI470"]
         XCTAssertTrue(returnFlight.waitForExistence(timeout: 3))
-        capture("Pinyata return flight selection")
+        capture("Piñata return flight selection")
         returnFlight.tap()
 
         XCTAssertTrue(app.staticTexts["LGW → KEF"].waitForExistence(timeout: 5))
@@ -497,7 +497,7 @@ final class CountdownTripFlowUITests: XCTestCase {
             ).count,
             0
         )
-        capture("Pinyata Iceland resolves through Traveller")
+        capture("Piñata Iceland resolves through Traveller")
     }
 
     func testPinyataMagicGatwickToParisNeverSubstitutesBarcelona() {
@@ -550,7 +550,7 @@ final class CountdownTripFlowUITests: XCTestCase {
             ).count,
             0
         )
-        capture("Pinyata Paris proposal uses dates immediately")
+        capture("Piñata Paris proposal uses dates immediately")
 
         app.buttons["pinyata-trip-dates-edit"].tap()
         let dateNavigation = app.navigationBars["Trip dates"]
@@ -591,7 +591,7 @@ final class CountdownTripFlowUITests: XCTestCase {
             ).count,
             0
         )
-        capture("Pinyata Paris flights selected")
+        capture("Piñata Paris flights selected")
     }
 
     func testPinyataMagicDictatedMondayToFridayKeepsTheStatedDays() {
@@ -649,7 +649,7 @@ final class CountdownTripFlowUITests: XCTestCase {
             app.descendants(matching: .any)["pinyata-trip-outbound-summary"]
                 .label.localizedCaseInsensitiveContains("Sunday")
         )
-        capture("Pinyata dictated Monday to Friday")
+        capture("Piñata dictated Monday to Friday")
     }
 
     func testPinyataMagicNaturalEditReviewsOnlyChangesBeforeApplying() {
@@ -682,7 +682,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["COLOUR"].exists)
         XCTAssertTrue(app.staticTexts["REMINDERS"].exists)
         XCTAssertFalse(app.staticTexts["NAME"].exists)
-        capture("Pinyata natural edit review")
+        capture("Piñata natural edit review")
 
         let apply = app.buttons["pinyata-magic-edit-apply"]
         XCTAssertTrue(apply.isHittable)
@@ -716,7 +716,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         let apply = app.buttons["pinyata-reminder-apply"]
         XCTAssertTrue(apply.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Milestones build excitement without sending too many reminders."].exists)
-        capture("Pinyata reminder suggestion")
+        capture("Piñata reminder suggestion")
 
         apply.tap()
         XCTAssertFalse(app.buttons["pinyata-reminder-apply"].exists)
@@ -977,7 +977,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertLessThanOrEqual(pinyata.frame.maxX, windowFrame.maxX)
         XCTAssertGreaterThanOrEqual(pinyata.frame.minY, windowFrame.minY)
         XCTAssertLessThanOrEqual(pinyata.frame.maxY, windowFrame.maxY)
-        capture("Birthday Pinyata before the smash")
+        capture("Birthday Piñata before the smash")
 
         for _ in 0..<3 {
             pinyata.tap()
@@ -985,20 +985,20 @@ final class CountdownTripFlowUITests: XCTestCase {
 
         Thread.sleep(forTimeInterval: 0.24)
         let crackedAttachment = XCTAttachment(screenshot: app.screenshot())
-        crackedAttachment.name = "Birthday Pinyata cracked after three hits"
+        crackedAttachment.name = "Birthday Piñata cracked after three hits"
         crackedAttachment.lifetime = .keepAlways
         add(crackedAttachment)
 
         pinyata.tap()
         Thread.sleep(forTimeInterval: 0.24)
         let burstAttachment = XCTAttachment(screenshot: app.screenshot())
-        burstAttachment.name = "Birthday Pinyata physically smashed open"
+        burstAttachment.name = "Birthday Piñata physically smashed open"
         burstAttachment.lifetime = .keepAlways
         add(burstAttachment)
 
         Thread.sleep(forTimeInterval: 0.42)
         let sweetsAttachment = XCTAttachment(screenshot: app.screenshot())
-        sweetsAttachment.name = "Birthday sweets falling from the emptying Pinyata"
+        sweetsAttachment.name = "Birthday sweets falling from the emptying Piñata"
         sweetsAttachment.lifetime = .keepAlways
         add(sweetsAttachment)
 
@@ -1017,7 +1017,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         let continueButton = app.buttons["birthday-pinata-continue"]
         XCTAssertTrue(continueButton.exists)
         XCTAssertTrue(continueButton.isHittable)
-        capture("Birthday Pinyata reveal")
+        capture("Birthday Piñata reveal")
 
         continueButton.tap()
         XCTAssertTrue(
@@ -1189,7 +1189,7 @@ final class CountdownTripFlowUITests: XCTestCase {
         XCTAssertGreaterThanOrEqual(
             logo.frame.minY,
             infoSheet.frame.minY,
-            "The Pinyata logo must stay inside the glass panel"
+            "The Piñata logo must stay inside the glass panel"
         )
         XCTAssertGreaterThanOrEqual(
             closeButton.frame.minY,

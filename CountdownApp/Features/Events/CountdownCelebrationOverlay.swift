@@ -521,7 +521,7 @@ struct BirthdayPinyataSmashView: View {
         .fontDesign(.rounded)
         .interactiveDismissDisabled()
         .overlay {
-            Text("Birthday Pinyata")
+            Text("Birthday Piñata")
                 .foregroundStyle(.clear)
                 .frame(width: 1, height: 1)
                 .accessibilityIdentifier("birthday-pinata-smash")
@@ -623,7 +623,7 @@ struct BirthdayPinyataSmashView: View {
             }
             .buttonStyle(.plain)
             .disabled(isBursting)
-            .accessibilityLabel("Smash the Pinyata")
+            .accessibilityLabel("Smash the Piñata")
             .accessibilityHint("Tap or shake your phone")
             .accessibilityValue("\(hitsRemaining) hits remaining")
             .accessibilityIdentifier("birthday-pinata-button")

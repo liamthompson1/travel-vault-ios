@@ -78,7 +78,7 @@ struct EventEditorView: View {
                                     .frame(width: 42, height: 42)
                                     .background(.primary.opacity(0.08), in: .circle)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text("Edit with Pinyata")
+                                    Text("Edit with Piñata")
                                         .font(.countdown(.body, weight: .bold))
                                     Text("Say what you want to change")
                                         .font(.countdown(.caption))
@@ -541,7 +541,7 @@ struct EventEditorView: View {
                         .background(.orange.opacity(0.14), in: .circle)
 
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Pinyata predicted these flights")
+                        Text("Piñata predicted these flights")
                             .font(.countdown(.subheadline, weight: .bold))
                         Text("Check or update them before you travel.")
                             .font(.countdown(.caption))
