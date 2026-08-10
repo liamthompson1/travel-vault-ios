@@ -26,14 +26,20 @@ Photos are resized and compressed on-device, then stored in the shared App Group
 
 Requirements: Xcode 26 and XcodeGen.
 
-Create local configuration files before generating the project:
+The app configuration files are committed to the repository:
 
 ```sh
-cp CountdownApp/Config/Staging.xcconfig.example CountdownApp/Config/Staging.xcconfig
-cp CountdownApp/Config/Prod.xcconfig.example CountdownApp/Config/Prod.xcconfig
+CountdownApp/Config/Staging.xcconfig
+CountdownApp/Config/Prod.xcconfig
 ```
 
-Add the appropriate Traveller and Firebase API keys to both local files. The populated `.xcconfig` files are deliberately ignored by Git.
+These files should contain only public client configuration, such as the
+Traveller and Firebase API keys that are included in the built app. Keep the
+values restricted to the correct apps, APIs and environments where the provider
+supports it.
+
+Do not add private keys, server credentials or any value that must remain secret
+to either `.xcconfig` file.
 
 ```sh
 make build
