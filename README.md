@@ -24,7 +24,10 @@ Photos are resized and compressed on-device, then stored in the shared App Group
 
 ## Build
 
-Requirements: Xcode 26 and XcodeGen.
+Requirement: Xcode 26.
+
+`Countdown.xcodeproj` is committed to the repository and is the source of truth
+for targets, build settings, schemes, and package dependencies.
 
 The app configuration files are committed to the repository:
 
@@ -45,7 +48,7 @@ to either `.xcconfig` file.
 make build
 ```
 
-Open the generated `Countdown.xcodeproj` to run the app and widget.
+Open `Countdown.xcodeproj` to run the app and widget.
 
 ## Signing
 
@@ -55,8 +58,10 @@ The sample uses these identifiers:
 - Widget: `com.holidayextras.countdown.widget`
 - App Group: `group.com.holidayextras.countdown`
 
-Select an Apple Development team for both targets and create/enable the matching App Group before installing on a physical device. Change the identifiers in `project.yml` and `Shared/SharedEventStorage.swift` if your provisioning setup uses different values.
+Select an Apple Development team for both targets and create/enable the matching App Group before installing on a physical device. Change the identifiers in the Xcode project and `Shared/SharedEventStorage.swift` if your provisioning setup uses different values.
 
 ## API notes
 
-The checked-in example configs contain no credentials. `Debug-Prod` and `Release` use the production Traveller endpoint; tests use `Debug-Staging`.
+The checked-in configuration contains public client credentials only.
+`Debug-Prod` and `Release` use the production Traveller endpoint; tests use
+`Debug-Staging`.
