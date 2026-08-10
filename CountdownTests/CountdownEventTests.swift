@@ -135,6 +135,9 @@ final class CountdownEventTests: XCTestCase {
         let nextDay = try XCTUnwrap(
             ISO8601DateFormatter().date(from: "2026-07-28T00:00:00Z")
         )
+        let dayAfterWelcomeHome = try XCTUnwrap(
+            ISO8601DateFormatter().date(from: "2026-07-29T00:00:00Z")
+        )
         let event = CountdownEvent(
             title: "Summer holiday",
             targetDate: departure,
@@ -156,6 +159,14 @@ final class CountdownEventTests: XCTestCase {
             "Welcome home"
         )
         XCTAssertTrue(event.isPast(at: nextDay, calendar: calendar))
+        XCTAssertEqual(
+            event.lifecycleState(at: dayAfterWelcomeHome, calendar: calendar),
+            .completed
+        )
+        XCTAssertEqual(
+            event.statusText(at: dayAfterWelcomeHome, calendar: calendar),
+            "Event passed"
+        )
     }
 
     func testHolidayWithoutReturnDateUsesNormalCompletionRules() throws {
