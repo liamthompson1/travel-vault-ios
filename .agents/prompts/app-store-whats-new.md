@@ -13,8 +13,23 @@ meaningful customer benefit and describe only those changes.
 - Make meaningful improvements sound positive, useful, and exciting without
   exaggerating or inventing capabilities.
 - Use concise, clear, natural language suitable for App Store Connect.
-- Return only the finished release notes, with no heading, analysis, preamble,
-  Markdown code fence, or commentary.
+- Produce release notes for all required locales: `en-US`, `de-DE`, and
+  `es-ES`.
+- Write the English text first, then translate its meaning naturally into
+  German and Spanish. Do not add claims or features during translation.
+- Return valid JSON matching this exact shape, with no heading, analysis,
+  preamble, Markdown code fence, or commentary:
+
+  ```json
+  {
+    "version": "X.Y.Z",
+    "localizations": {
+      "en-US": { "whatsNew": "English release notes" },
+      "de-DE": { "whatsNew": "German release notes" },
+      "es-ES": { "whatsNew": "Spanish release notes" }
+    }
+  }
+  ```
 
 ## Exclude
 
@@ -27,9 +42,11 @@ meaningful customer benefit and describe only those changes.
 - Any claim not directly supported by the supplied release information.
 
 If there is no meaningful customer-facing change, or there is not enough
-reliable detail to describe one, return exactly:
+reliable detail to describe one, use exactly these localized fallback values:
 
-We’ve made some small changes to improve your Holiday Countdowns experience.
+- `en-US`: `We’ve made some small changes to improve your Holiday Countdowns experience.`
+- `de-DE`: `Wir haben einige kleine Änderungen vorgenommen, um dein Holiday Countdowns-Erlebnis zu verbessern.`
+- `es-ES`: `Hemos realizado pequeños cambios para mejorar tu experiencia con Holiday Countdowns.`
 
 ## Release information
 

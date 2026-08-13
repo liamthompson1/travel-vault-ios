@@ -7,7 +7,7 @@ description: Create a release-candidate Git branch, update the iOS app marketing
 
 Create one branch named `release-candidate/vX.Y.Z` and one commit that updates
 the committed Xcode project's `MARKETING_VERSION` values to `X.Y.Z` and adds
-the proposed App Store release notes at `release-notes/X.Y.Z.txt`.
+the approved, localized App Store release notes at `release-notes/X.Y.Z.json`.
 
 ## Inputs
 
@@ -50,22 +50,34 @@ the proposed App Store release notes at `release-notes/X.Y.Z.txt`.
 
 8. Read `.agents/prompts/app-store-whats-new.md` in full. Summarize the changes
    since the release-candidate base using the available Git history, then apply
-   that prompt to produce App Store-ready text. Do not invent customer-facing
-   changes. When the evidence is weak or contains only internal work or fixes,
-   use the prompt's exact fallback.
-9. Write only the generated plain text to `release-notes/X.Y.Z.txt`. Present it
-   to the user for confirmation before committing. Revise it if requested.
-10. Verify that only `Countdown.xcodeproj/project.pbxproj` and
-   `release-notes/X.Y.Z.txt` changed. Inspect the project diff and confirm every
+   that prompt to produce App Store-ready JSON for `en-US`, `de-DE`, and
+   `es-ES`. Do not invent customer-facing changes. When the evidence is weak or
+   contains only internal work or fixes, use the prompt's exact localized
+   fallback values.
+9. Write the generated JSON to `release-notes/X.Y.Z.json`. Present all three
+   translations to the user for confirmation before committing. Revise them if
+   requested.
+10. Validate the document:
+
+   ```sh
+   python3 .agents/skills/create-release-candidate/scripts/validate_release_notes.py \
+     --version X.Y.Z release-notes/X.Y.Z.json
+   ```
+
+   Stop if the version differs, a required locale is missing, an unexpected
+   locale is present, or any `whatsNew` value is empty or exceeds App Store
+   Connect's 4,000-character limit.
+11. Verify that only `Countdown.xcodeproj/project.pbxproj` and
+   `release-notes/X.Y.Z.json` changed. Inspect the project diff and confirm every
    changed project line is a `MARKETING_VERSION` assignment. Do not change
    `CURRENT_PROJECT_VERSION`.
-11. Stage only those two paths and commit once:
+12. Stage only those two paths and commit once:
 
    ```sh
    git commit -m "Prepare release X.Y.Z"
    ```
 
-12. Confirm the active branch, commit, and clean worktree. Do not push or open a
+13. Confirm the active branch, commit, and clean worktree. Do not push or open a
     pull request unless the user separately requests it.
 
 ## Failure handling
