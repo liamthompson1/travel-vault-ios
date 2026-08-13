@@ -1,12 +1,13 @@
 ---
 name: create-release-candidate
-description: Create a release-candidate Git branch and commit the iOS app marketing-version bump. Use when the user asks to cut, prepare, start, or create a release or release candidate for the Countdown iOS app, with an explicit semantic version or by incrementing the current patch version.
+description: Create a release-candidate Git branch, update the iOS app marketing version, and prepare customer-facing App Store release notes. Use when the user asks to cut, prepare, start, or create a release or release candidate for the Countdown iOS app, with an explicit semantic version or by incrementing the current patch version.
 ---
 
 # Create Release Candidate
 
 Create one branch named `release-candidate/vX.Y.Z` and one commit that updates
-the committed Xcode project's `MARKETING_VERSION` values to `X.Y.Z`.
+the committed Xcode project's `MARKETING_VERSION` values to `X.Y.Z` and adds
+the proposed App Store release notes at `release-notes/X.Y.Z.txt`.
 
 ## Inputs
 
@@ -47,16 +48,24 @@ the committed Xcode project's `MARKETING_VERSION` values to `X.Y.Z`.
    python3 .agents/skills/create-release-candidate/scripts/update_marketing_version.py --version X.Y.Z
    ```
 
-8. Verify that `Countdown.xcodeproj/project.pbxproj` is the only changed path.
-   Inspect the diff and confirm every changed line is a `MARKETING_VERSION`
-   assignment. Do not change `CURRENT_PROJECT_VERSION`.
-9. Stage only `Countdown.xcodeproj/project.pbxproj` and commit once:
+8. Read `.agents/prompts/app-store-whats-new.md` in full. Summarize the changes
+   since the release-candidate base using the available Git history, then apply
+   that prompt to produce App Store-ready text. Do not invent customer-facing
+   changes. When the evidence is weak or contains only internal work or fixes,
+   use the prompt's exact fallback.
+9. Write only the generated plain text to `release-notes/X.Y.Z.txt`. Present it
+   to the user for confirmation before committing. Revise it if requested.
+10. Verify that only `Countdown.xcodeproj/project.pbxproj` and
+   `release-notes/X.Y.Z.txt` changed. Inspect the project diff and confirm every
+   changed project line is a `MARKETING_VERSION` assignment. Do not change
+   `CURRENT_PROJECT_VERSION`.
+11. Stage only those two paths and commit once:
 
    ```sh
-   git commit -m "Set version to X.Y.Z"
+   git commit -m "Prepare release X.Y.Z"
    ```
 
-10. Confirm the active branch, commit, and clean worktree. Do not push or open a
+12. Confirm the active branch, commit, and clean worktree. Do not push or open a
     pull request unless the user separately requests it.
 
 ## Failure handling
