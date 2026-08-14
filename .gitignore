@@ -10,5 +10,9 @@ xcuserdata/
 *.xcscmblueprint
 .swiftpm/
 
+# Python tooling used by release automation
+__pycache__/
+*.py[cod]
+
 # Local package-resolution state; the app workspace owns the committed lockfile.
 /Packages/*/Package.resolved
