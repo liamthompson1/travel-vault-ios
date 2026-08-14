@@ -27,4 +27,3 @@
 - Keep API errors actionable without including credentials or private keys.
 
 Any behaviour change requires focused tests in `../tests`.
-

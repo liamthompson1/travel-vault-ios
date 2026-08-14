@@ -20,4 +20,3 @@ release-candidate branch to App Store Connect.
 Changing this workflow on a release-candidate branch triggers another release
 run. Prepare workflow changes on a non-release branch unless a new build is
 intended.
-

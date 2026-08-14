@@ -21,4 +21,3 @@ Changes to release automation should cover the relevant cases below:
 - existing build, localization and draft submission reuse;
 - partial failure followed by an idempotent retry; and
 - proof that no code path submits to Apple Review.
-
