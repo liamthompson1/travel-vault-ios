@@ -1,0 +1,135 @@
+name: Automatic release preparation
+run-name: Prepare ${{ github.ref_name }} at ${{ github.sha }}
+
+on:
+  push:
+    branches:
+      - "release-candidate/v*"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: automatic-release-preparation-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install --requirement requirements.txt
+
+      - name: Identify the release candidate
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$GITHUB_REF_NAME" =~ ^release-candidate/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Invalid release-candidate branch: $GITHUB_REF_NAME" >&2
+            exit 2
+          fi
+          echo "RELEASE_VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+
+      - name: Wait for and prepare the pushed release candidate
+        id: prepare
+        continue-on-error: true
+        env:
+          APP_STORE_CONNECT_APP_ID: ${{ vars.APP_STORE_CONNECT_APP_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          RELEASE_VERSION_OVERRIDES: ${{ vars.RELEASE_VERSION_OVERRIDES }}
+          RELEASE_NOTES_PATH: release-notes/{version}.json
+          RELEASE_BRANCH: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ github.sha }}
+          RELEASE_REQUIRE_READY: "1"
+          # Incremental waits produce checks at 2, 5, and 10 minutes elapsed.
+          CHECK_DELAYS_SECONDS: ${{ vars.RELEASE_CHECK_DELAYS_SECONDS || '120 180 300' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          read -ra delays <<< "$CHECK_DELAYS_SECONDS"
+          if [[ ${#delays[@]} -eq 0 ]]; then
+            echo "RELEASE_CHECK_DELAYS_SECONDS must contain at least one delay" >&2
+            exit 2
+          fi
+          for delay in "${delays[@]}"; do
+            if [[ ! "$delay" =~ ^[0-9]+$ ]]; then
+              echo "Every release check delay must be a non-negative integer" >&2
+              exit 2
+            fi
+          done
+
+          attempts=${#delays[@]}
+          elapsed=0
+          for ((index = 0; index < attempts; index++)); do
+            delay=${delays[$index]}
+            elapsed=$((elapsed + delay))
+            echo "Waiting ${delay}s before check $((index + 1)) of ${attempts}."
+            sleep "$delay"
+            echo "Checking App Store after ${elapsed}s elapsed."
+            set +e
+            output="$(python scripts/auto_prepare_release.py 2>&1)"
+            status=$?
+            set -e
+            echo "$output"
+
+            if [[ $status -eq 0 ]]; then
+              exit 0
+            fi
+            if [[ $status -ne 75 ]]; then
+              exit "$status"
+            fi
+          done
+
+          echo "The pushed build was not ready after ${attempts} checks." >&2
+          exit 75
+
+      - name: Notify once if preparation needs attention
+        if: ${{ always() && (failure() || steps.prepare.outcome == 'failure') }}
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          RELEASE_VERSION: ${{ env.RELEASE_VERSION }}
+          RELEASE_BRANCH: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        with:
+          script: |
+            const actor = context.actor;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const marker = `<!-- release-automation:${process.env.RELEASE_COMMIT} -->`;
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'all',
+              per_page: 100,
+            });
+            const existing = issues.find(issue =>
+              !issue.pull_request && (issue.body || '').includes(marker)
+            );
+            if (existing) {
+              core.info(`Notification already exists: ${existing.html_url}`);
+              return;
+            }
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Release preparation needs attention: ${process.env.RELEASE_VERSION}`,
+              body: [
+                marker,
+                `@${actor}, release preparation could not complete after its three bounded checks.`,
+                '',
+                `- Version: \`${process.env.RELEASE_VERSION}\``,
+                `- Branch: \`${process.env.RELEASE_BRANCH}\``,
+                `- Commit: \`${process.env.RELEASE_COMMIT}\``,
+                `- GitHub run: ${runUrl}`,
+                '',
+                'Nothing was submitted to Apple Review.',
+              ].join('\n'),
+            });
