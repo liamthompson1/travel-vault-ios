@@ -1,12 +1,16 @@
 import base64
+import io
 import json
 import unittest
+import urllib.error
+from unittest.mock import patch
 
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.hazmat.primitives import serialization
 
 from scripts.inspect_build import (
     AppStoreConnectError,
+    Client,
     create_token,
     delete_test_version,
     ensure_version,
@@ -69,6 +73,35 @@ class BuildSelectionTests(unittest.TestCase):
             select_build([], "42")
 
 
+class ClientRetryTests(unittest.TestCase):
+    def test_retries_transient_http_errors_then_succeeds(self):
+        error = urllib.error.HTTPError(
+            "https://example.test",
+            429,
+            "rate limited",
+            {"Retry-After": "0"},
+            io.BytesIO(b'{"errors": []}'),
+        )
+        response = io.BytesIO(b'{"data": []}')
+        response.status = 200
+
+        with patch("urllib.request.urlopen", side_effect=[error, response]) as urlopen:
+            result = Client("token", retry_delays=(0,)).get("/apps")
+
+        self.assertEqual(result, {"data": []})
+        self.assertEqual(urlopen.call_count, 2)
+
+    def test_reports_network_failure_after_bounded_retries(self):
+        with patch(
+            "urllib.request.urlopen",
+            side_effect=urllib.error.URLError("offline"),
+        ) as urlopen:
+            with self.assertRaisesRegex(AppStoreConnectError, "after 3 attempts"):
+                Client("token", retry_delays=(0, 0)).get("/apps")
+
+        self.assertEqual(urlopen.call_count, 3)
+
+
 class VersionValidationTests(unittest.TestCase):
     def test_accepts_exact_next_patch(self):
         result = validate_candidate_version("5.0.0", "5.0.1")
@@ -118,11 +151,25 @@ class VersionValidationTests(unittest.TestCase):
 
 
 class FakeClient:
-    def __init__(self, *, version_exists=True, attached_build_id="old-build-id"):
+    def __init__(
+        self,
+        *,
+        version_exists=True,
+        attached_build_id="old-build-id",
+        empty_submission=False,
+        fail_item_once=False,
+    ):
         self.mutations = []
         self.version_exists = version_exists
         self.attached_build_id = attached_build_id
-        self.localization_exists = version_exists
+        self.localizations = (
+            {"en-GB": {"id": "localization-id", "whatsNew": "Old notes"}}
+            if version_exists
+            else {}
+        )
+        self.submission_id = "submission-id" if empty_submission else None
+        self.submission_item_exists = False
+        self.fail_item_once = fail_item_once
 
     def get(self, path, params=None):
         if path == "/apps/app-id":
@@ -185,19 +232,60 @@ class FakeClient:
                     }
                 ]
             }
+        if path == "/appStoreVersions/version-id":
+            return {
+                "data": {
+                    "id": "version-id",
+                    "attributes": {
+                        "versionString": "5.0.1",
+                        "appVersionState": "PREPARE_FOR_SUBMISSION",
+                    },
+                    "relationships": {
+                        "build": {
+                            "data": None
+                            if self.attached_build_id is None
+                            else {"type": "builds", "id": self.attached_build_id}
+                        }
+                    },
+                }
+            }
         if path == "/appStoreVersions/version-id/appStoreVersionLocalizations":
-            if not self.localization_exists:
+            return {
+                "data": [
+                    {
+                        "id": item["id"],
+                        "attributes": {"locale": locale, "whatsNew": item["whatsNew"]},
+                    }
+                    for locale, item in self.localizations.items()
+                ]
+            }
+        if path == "/apps/app-id/reviewSubmissions":
+            if self.submission_id is None:
                 return {"data": []}
             return {
                 "data": [
                     {
-                        "id": "localization-id",
-                        "attributes": {"locale": "en-GB", "whatsNew": "Old notes"},
+                        "id": self.submission_id,
+                        "attributes": {"platform": "IOS", "state": "READY_FOR_REVIEW"},
                     }
                 ]
             }
-        if path == "/apps/app-id/reviewSubmissions":
-            return {"data": []}
+        if path == "/reviewSubmissions/submission-id/items":
+            if not self.submission_item_exists:
+                return {"data": []}
+            return {
+                "data": [
+                    {
+                        "id": "item-id",
+                        "attributes": {"state": "READY_FOR_REVIEW"},
+                        "relationships": {
+                            "appStoreVersion": {
+                                "data": {"type": "appStoreVersions", "id": "version-id"}
+                            }
+                        },
+                    }
+                ]
+            }
         raise AssertionError(f"Unexpected GET {path}")
 
     def create_app_store_version(self, app_id, version):
@@ -216,8 +304,11 @@ class FakeClient:
         self.mutations.append(
             ("create_version_localization", version_id, locale, whats_new)
         )
-        self.localization_exists = True
-        return {"id": "localization-id"}
+        localization_id = f"localization-{locale}"
+        if locale == "en-GB":
+            localization_id = "localization-id"
+        self.localizations[locale] = {"id": localization_id, "whatsNew": whats_new}
+        return {"id": localization_id}
 
     def delete_app_store_version(self, version_id):
         self.mutations.append(("delete_app_store_version", version_id))
@@ -227,17 +318,26 @@ class FakeClient:
         self.mutations.append(
             ("update_version_localization", localization_id, whats_new)
         )
+        for item in self.localizations.values():
+            if item["id"] == localization_id:
+                item["whatsNew"] = whats_new
         return {"id": localization_id}
 
     def attach_build(self, version_id, build_id):
         self.mutations.append(("attach_build", version_id, build_id))
+        self.attached_build_id = build_id
 
     def create_review_submission(self, app_id):
         self.mutations.append(("create_review_submission", app_id))
+        self.submission_id = "submission-id"
         return {"id": "submission-id", "attributes": {"state": "READY_FOR_REVIEW"}}
 
     def create_review_submission_item(self, submission_id, version_id):
         self.mutations.append(("create_review_submission_item", submission_id, version_id))
+        if self.fail_item_once:
+            self.fail_item_once = False
+            raise AppStoreConnectError("simulated item creation failure")
+        self.submission_item_exists = True
         return {"id": "item-id", "attributes": {"state": "READY_FOR_REVIEW"}}
 
 
@@ -281,7 +381,10 @@ class PreparationTests(unittest.TestCase):
         self.assertFalse(result["actions"]["submittedForReview"])
         self.assertEqual(result["appStoreVersion"]["attachedBuildId"], "build-id")
         self.assertEqual(
-            result["appStoreVersion"]["appVersionState"], "READY_FOR_REVIEW"
+            result["verification"]["submissionState"], "READY_FOR_REVIEW"
+        )
+        self.assertEqual(
+            result["appStoreVersion"]["appVersionState"], "PREPARE_FOR_SUBMISSION"
         )
         self.assertTrue(result["readiness"]["selectedBuildAlreadyAttached"])
 
@@ -307,6 +410,67 @@ class PreparationTests(unittest.TestCase):
         self.assertTrue(result["actions"]["versionCreated"])
         self.assertTrue(result["actions"]["whatsNewLocalizationCreated"])
         self.assertFalse(result["actions"]["submittedForReview"])
+
+    def test_creates_every_translated_locale_and_preserves_unmanaged_locales(self):
+        client = FakeClient()
+        client.localizations["fr-FR"] = {
+            "id": "localization-fr-FR",
+            "whatsNew": "Texte existant",
+        }
+
+        result = prepare_ready_for_review(
+            client,
+            "app-id",
+            "5.0.1",
+            "42",
+            "English notes",
+            localized_whats_new={
+                "en-US": "English notes",
+                "de-DE": "Deutsche Hinweise",
+                "es-ES": "Notas en español",
+            },
+        )
+
+        self.assertEqual(
+            set(result["actions"]["whatsNewCreatedLocales"]),
+            {"en-US", "de-DE", "es-ES"},
+        )
+        self.assertEqual(client.localizations["fr-FR"]["whatsNew"], "Texte existant")
+        self.assertEqual(
+            result["verification"]["verifiedLocales"],
+            ["de-DE", "en-GB", "en-US", "es-ES"],
+        )
+
+    def test_retry_reuses_submission_created_before_partial_failure(self):
+        client = FakeClient(fail_item_once=True)
+
+        with self.assertRaisesRegex(AppStoreConnectError, "simulated"):
+            prepare_ready_for_review(
+                client, "app-id", "5.0.1", "42", "New countdown features"
+            )
+        result = prepare_ready_for_review(
+            client, "app-id", "5.0.1", "42", "New countdown features"
+        )
+
+        self.assertEqual(
+            client.mutations.count(("create_review_submission", "app-id")), 1
+        )
+        self.assertFalse(result["actions"]["draftSubmissionCreated"])
+        self.assertTrue(result["actions"]["draftSubmissionItemCreated"])
+        self.assertEqual(result["verification"]["submissionId"], "submission-id")
+
+    def test_final_readback_rejects_an_unattached_build(self):
+        client = FakeClient()
+
+        def ignore_attachment(version_id, build_id):
+            client.mutations.append(("attach_build", version_id, build_id))
+
+        client.attach_build = ignore_attachment
+
+        with self.assertRaisesRegex(AppStoreConnectError, "Final App Store verification"):
+            prepare_ready_for_review(
+                client, "app-id", "5.0.1", "42", "New countdown features"
+            )
 
     def test_rejects_empty_whats_new_before_mutating(self):
         client = FakeClient()

@@ -13,6 +13,7 @@ from pathlib import Path
 try:
     from .inspect_build import (
         AppStoreConnectError,
+        AppStoreConnectVerificationError,
         Client,
         create_token,
         prepare_ready_for_review,
@@ -20,6 +21,7 @@ try:
 except ImportError:
     from inspect_build import (
         AppStoreConnectError,
+        AppStoreConnectVerificationError,
         Client,
         create_token,
         prepare_ready_for_review,
@@ -283,6 +285,9 @@ def main() -> int:
             os.environ.get("RELEASE_BUILD_NUMBER", "").strip() or None,
             os.environ.get("RELEASE_COMMIT", "").strip() or None,
         )
+    except AppStoreConnectVerificationError as error:
+        print(str(error), file=sys.stderr)
+        return 75 if os.environ.get("RELEASE_REQUIRE_READY", "").strip() == "1" else 1
     except (AppStoreConnectError, ValueError) as error:
         print(str(error), file=sys.stderr)
         return 1

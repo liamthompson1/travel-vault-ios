@@ -22,10 +22,16 @@ from cryptography.hazmat.primitives.asymmetric.utils import decode_dss_signature
 
 
 API_ROOT = "https://api.appstoreconnect.apple.com/v1"
+RETRYABLE_HTTP_STATUS = {429, 500, 502, 503, 504}
+DEFAULT_RETRY_DELAYS = (1.0, 2.0)
 
 
 class AppStoreConnectError(RuntimeError):
     pass
+
+
+class AppStoreConnectVerificationError(AppStoreConnectError):
+    """The final App Store readback has not reached the expected state yet."""
 
 
 SEMANTIC_VERSION = re.compile(r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
@@ -149,6 +155,34 @@ def create_token(
 @dataclass
 class Client:
     token: str
+    retry_delays: tuple[float, ...] = DEFAULT_RETRY_DELAYS
+
+    @staticmethod
+    def _http_error_message(error: urllib.error.HTTPError) -> str:
+        try:
+            body = error.read().decode("utf-8", errors="replace")
+        finally:
+            error.close()
+        try:
+            details = json.loads(body).get("errors", [])
+            return "; ".join(
+                f"{item.get('code', 'UNKNOWN')}: {item.get('detail') or item.get('title', '')}"
+                for item in details
+            )
+        except json.JSONDecodeError:
+            return body[:500]
+
+    def _retry_delay(
+        self, attempt: int, error: urllib.error.HTTPError | None = None
+    ) -> float:
+        if error is not None:
+            retry_after = error.headers.get("Retry-After") if error.headers else None
+            if retry_after:
+                try:
+                    return min(float(retry_after), 30.0)
+                except ValueError:
+                    pass
+        return self.retry_delays[min(attempt, len(self.retry_delays) - 1)]
 
     def request(
         self,
@@ -160,30 +194,41 @@ class Client:
         query = urllib.parse.urlencode(params or {}, doseq=True)
         url = f"{API_ROOT}{path}" + (f"?{query}" if query else "")
         encoded_body = None if body is None else json.dumps(body).encode("utf-8")
-        request = urllib.request.Request(
-            url,
-            data=encoded_body,
-            method=method,
-            headers={
-                "Authorization": f"Bearer {self.token}",
-                "Accept": "application/json",
-                "Content-Type": "application/json",
-            },
-        )
-        try:
-            with urllib.request.urlopen(request, timeout=30) as response:
-                return {} if response.status == 204 else json.load(response)
-        except urllib.error.HTTPError as error:
-            body = error.read().decode("utf-8", errors="replace")
+        attempts = len(self.retry_delays) + 1
+        for attempt in range(attempts):
+            request = urllib.request.Request(
+                url,
+                data=encoded_body,
+                method=method,
+                headers={
+                    "Authorization": f"Bearer {self.token}",
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                },
+            )
             try:
-                details = json.loads(body).get("errors", [])
-                message = "; ".join(
-                    f"{item.get('code', 'UNKNOWN')}: {item.get('detail') or item.get('title', '')}"
-                    for item in details
-                )
-            except json.JSONDecodeError:
-                message = body[:500]
-            raise AppStoreConnectError(f"App Store Connect returned HTTP {error.code}: {message}") from error
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    return {} if response.status == 204 else json.load(response)
+            except urllib.error.HTTPError as error:
+                message = self._http_error_message(error)
+                retryable = error.code in RETRYABLE_HTTP_STATUS
+                if retryable and attempt < attempts - 1:
+                    time.sleep(self._retry_delay(attempt, error))
+                    continue
+                suffix = f" after {attempts} attempts" if retryable else ""
+                raise AppStoreConnectError(
+                    f"App Store Connect returned HTTP {error.code}{suffix}: {message}"
+                ) from error
+            except (urllib.error.URLError, TimeoutError) as error:
+                if attempt < attempts - 1:
+                    time.sleep(self._retry_delay(attempt))
+                    continue
+                reason = getattr(error, "reason", error)
+                raise AppStoreConnectError(
+                    f"App Store Connect request failed after {attempts} attempts: {reason}"
+                ) from error
+
+        raise AssertionError("unreachable")
 
     def get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
         return self.request("GET", path, params=params)
@@ -477,40 +522,55 @@ def update_whats_new(
         f"/appStoreVersions/{version_id}/appStoreVersionLocalizations",
         {"fields[appStoreVersionLocalizations]": "locale,whatsNew", "limit": 50},
     ).get("data", [])
-    matches = [item for item in localizations if item.get("attributes", {}).get("locale") == locale]
-    if len(matches) > 1:
-        raise AppStoreConnectError(
-            f"Found multiple App Store localizations for primary locale {locale}"
-        )
-    if not matches:
-        localization = client.create_version_localization(version_id, locale, whats_new)
-        localizations.append(
-            {"id": localization["id"], "attributes": {"locale": locale, "whatsNew": whats_new}}
-        )
-
-    translations = localized_whats_new or {}
-    results = []
+    desired = {locale: whats_new}
+    desired.update(localized_whats_new or {})
+    existing_by_locale: dict[str, list[dict[str, Any]]] = {}
     for localization in localizations:
         localization_locale = localization.get("attributes", {}).get("locale")
-        text = translations.get(localization_locale, whats_new).strip()
+        if localization_locale:
+            existing_by_locale.setdefault(localization_locale, []).append(localization)
+
+    for desired_locale in desired:
+        matches = existing_by_locale.get(desired_locale, [])
+        if len(matches) > 1:
+            raise AppStoreConnectError(
+                f"Found multiple App Store localizations for locale {desired_locale}"
+            )
+
+    results = []
+    created_locales = []
+    for desired_locale, desired_text in desired.items():
+        text = desired_text.strip()
         if not text:
             raise AppStoreConnectError(
-                f"What's New text for locale {localization_locale} must not be empty"
+                f"What's New text for locale {desired_locale} must not be empty"
             )
+        matches = existing_by_locale.get(desired_locale, [])
+        if matches:
+            localization = matches[0]
+        else:
+            created = client.create_version_localization(version_id, desired_locale, text)
+            localization = {
+                "id": created["id"],
+                "attributes": {"locale": desired_locale, "whatsNew": text},
+            }
+            created_locales.append(desired_locale)
         changed = localization.get("attributes", {}).get("whatsNew") != text
         if changed:
             client.update_version_localization(localization["id"], text)
         results.append(
             {
                 "id": localization["id"],
-                "locale": localization_locale,
+                "locale": desired_locale,
                 "changed": changed,
             }
         )
     return {
         "localizations": results,
         "changed": any(item["changed"] for item in results),
-        "created": not matches,
+        "created": bool(created_locales),
+        "createdLocales": created_locales,
+        "preservedLocales": sorted(set(existing_by_locale) - set(desired)),
     }
 
 
@@ -524,6 +584,7 @@ def find_draft_submission(client: Client, app_id: str, version_id: str) -> dict[
             "limit": 20,
         },
     ).get("data", [])
+    reusable = None
     for submission in submissions:
         items = client.get(
             f"/reviewSubmissions/{submission['id']}/items",
@@ -535,7 +596,70 @@ def find_draft_submission(client: Client, app_id: str, version_id: str) -> dict[
             ).get("id")
             if related_version == version_id:
                 return {"submission": submission, "item": item}
-    return None
+        if reusable is None and not items:
+            reusable = {"submission": submission, "item": None}
+    return reusable
+
+
+def verify_ready_for_review(
+    client: Client,
+    app_id: str,
+    version_id: str,
+    version: str,
+    build_id: str,
+    expected_localizations: dict[str, str],
+) -> dict[str, Any]:
+    version_record = client.get(
+        f"/appStoreVersions/{version_id}",
+        {
+            "fields[appStoreVersions]": "versionString,appVersionState,build",
+            "include": "build",
+        },
+    )["data"]
+    attributes = version_record.get("attributes", {})
+    attached_build_id = (
+        version_record.get("relationships", {}).get("build", {}).get("data") or {}
+    ).get("id")
+    problems = []
+    if attributes.get("versionString") != version:
+        problems.append(
+            f"version is {attributes.get('versionString')!r}, expected {version!r}"
+        )
+    if attached_build_id != build_id:
+        problems.append(
+            f"attached build is {attached_build_id!r}, expected {build_id!r}"
+        )
+
+    localizations = client.get(
+        f"/appStoreVersions/{version_id}/appStoreVersionLocalizations",
+        {"fields[appStoreVersionLocalizations]": "locale,whatsNew", "limit": 50},
+    ).get("data", [])
+    actual_notes = {
+        item.get("attributes", {}).get("locale"): item.get("attributes", {}).get("whatsNew")
+        for item in localizations
+    }
+    for expected_locale, expected_text in expected_localizations.items():
+        if actual_notes.get(expected_locale) != expected_text:
+            problems.append(f"What's New for {expected_locale} does not match the release notes")
+
+    draft = find_draft_submission(client, app_id, version_id)
+    if draft is None or draft["item"] is None:
+        problems.append("the version is not attached to a Ready for Review submission")
+
+    if problems:
+        raise AppStoreConnectVerificationError(
+            "Final App Store verification failed: " + "; ".join(problems)
+        )
+    return {
+        "versionId": version_id,
+        "versionState": attributes.get("appVersionState"),
+        "attachedBuildId": attached_build_id,
+        "verifiedLocales": sorted(expected_localizations),
+        "submissionId": draft["submission"]["id"],
+        "submissionItemId": draft["item"]["id"],
+        "submissionState": draft["submission"].get("attributes", {}).get("state"),
+        "submittedForReview": False,
+    }
 
 
 def find_review_submission_item(
@@ -661,14 +785,19 @@ def prepare_ready_for_review(
         result["readiness"]["selectedBuildAlreadyAttached"] = True
 
     existing = find_draft_submission(client, app_id, version_record["id"])
-    if existing:
+    submission_created = False
+    item_created = False
+    if existing and existing["item"]:
         submission = existing["submission"]
         item = existing["item"]
-        created = False
     else:
-        submission = client.create_review_submission(app_id)
+        if existing:
+            submission = existing["submission"]
+        else:
+            submission = client.create_review_submission(app_id)
+            submission_created = True
         item = client.create_review_submission_item(submission["id"], version_record["id"])
-        created = True
+        item_created = True
 
     submission_state = submission.get("attributes", {}).get(
         "state", "READY_FOR_REVIEW"
@@ -681,12 +810,27 @@ def prepare_ready_for_review(
         "whatsNewLocalizations": localization["localizations"],
         "whatsNewChanged": localization["changed"],
         "whatsNewLocalizationCreated": localization["created"],
-        "draftSubmissionCreated": created,
+        "whatsNewCreatedLocales": localization["createdLocales"],
+        "whatsNewPreservedLocales": localization["preservedLocales"],
+        "draftSubmissionCreated": submission_created,
+        "draftSubmissionItemCreated": item_created,
         "submissionId": submission["id"],
         "submissionState": submission_state,
         "submissionItemId": item["id"],
         "submittedForReview": False,
     })
+    expected_localizations = {locale: whats_new.strip()}
+    expected_localizations.update(localized_whats_new or {})
+    verification = verify_ready_for_review(
+        client,
+        app_id,
+        version_record["id"],
+        version,
+        build["id"],
+        expected_localizations,
+    )
+    result["verification"] = verification
+    result["appStoreVersion"]["appVersionState"] = verification["versionState"]
     return result
 
 

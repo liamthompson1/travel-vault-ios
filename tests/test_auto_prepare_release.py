@@ -1,14 +1,18 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from scripts.auto_prepare_release import (
     automate,
     find_processed_build,
     load_release_notes,
+    main,
     newest_release_candidate,
 )
+from scripts.inspect_build import AppStoreConnectVerificationError
 
 
 class FakeClient:
@@ -147,6 +151,24 @@ class AutomaticPreparationTests(unittest.TestCase):
 
         self.assertEqual(result["en-US"], "English notes")
         self.assertEqual(result["de-DE"], "German notes")
+
+    def test_final_readback_mismatch_is_retryable_for_the_workflow(self):
+        environment = {
+            "APP_STORE_CONNECT_APP_ID": "app-id",
+            "APP_STORE_CONNECT_KEY_ID": "key-id",
+            "APP_STORE_CONNECT_PRIVATE_KEY": "private-key",
+            "APP_STORE_WHATS_NEW": "Notes",
+            "RELEASE_REQUIRE_READY": "1",
+        }
+        with patch.dict(os.environ, environment, clear=True), patch(
+            "scripts.auto_prepare_release.create_token", return_value="token"
+        ), patch(
+            "scripts.auto_prepare_release.automate",
+            side_effect=AppStoreConnectVerificationError("readback not ready"),
+        ):
+            status = main()
+
+        self.assertEqual(status, 75)
 
 
 if __name__ == "__main__":

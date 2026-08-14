@@ -14,6 +14,10 @@ release-candidate branch to App Store Connect.
 - Do not add an App Store submission operation. The terminal automated state
   is Ready for Review with `submittedForReview` false.
 - Keep success and failure notifications deduplicated per pushed commit.
+- Serialize runs for the same release branch, and keep notification work in a
+  separate job so a timed-out preparation job can still report once.
+- Include the actual failure and a concrete next action in failure
+  notifications.
 - Never print App Store Connect credentials or private-key material.
 - Pin third-party actions to full commit SHAs.
 

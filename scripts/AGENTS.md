@@ -20,10 +20,17 @@
   mutable. Refuse to modify versions already submitted or under review.
 - Preserve idempotency: rerunning after a partial failure must reuse existing
   versions, localizations, attached builds and draft submission items.
+- Create every localization present in the versioned release notes, and leave
+  other App Store localizations unchanged rather than replacing them with an
+  English fallback.
+- Retry bounded transient App Store Connect failures. Re-read and verify the
+  version, exact build, managed localizations and Ready for Review item before
+  reporting success.
 - Validate release-note version, locale coverage and non-empty text before
   updating metadata.
 - Exit `75` only for retryable readiness states, `0` only when preparation is
-  complete, and nonzero for terminal/configuration failures.
+  complete, and nonzero for terminal/configuration failures. Treat a final
+  readback that has not converged yet as retryable readiness.
 - Keep API errors actionable without including credentials or private keys.
 
 Any behaviour change requires focused tests in `../tests`.
