@@ -13,8 +13,10 @@ When the exact build is ready, the workflow:
 4. updates all supported What's New localizations; and
 5. adds the version to Ready for Review.
 
-It never submits the version to Apple Review. If preparation cannot finish, it
-creates at most one GitHub issue per pushed commit.
+It never submits the version to Apple Review. A successful preparation creates
+one GitHub issue telling the pusher that the release is Ready for Review. If
+preparation cannot finish, it creates one failure issue instead. Notifications
+are deduplicated per pushed commit.
 
 ## Repository configuration
 
