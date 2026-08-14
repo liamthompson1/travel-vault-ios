@@ -1,0 +1,23 @@
+# GitHub workflow guidance
+
+## Release preparation
+
+`workflows/automatic-release-preparation.yml` is the handoff from a pushed
+release-candidate branch to App Store Connect.
+
+- Keep the trigger limited to pushes matching `release-candidate/vX.Y.Z`.
+- Do not add a recurring schedule. Each pushed commit owns one bounded run.
+- Correlate Xcode Cloud by the exact pushed commit and branch. Never fall back
+  to a merely recent successful build.
+- Keep readiness checks bounded and configurable. A not-yet-created Xcode run,
+  an incomplete run, and an unprocessed App Store build are retryable states.
+- Do not add an App Store submission operation. The terminal automated state
+  is Ready for Review with `submittedForReview` false.
+- Keep success and failure notifications deduplicated per pushed commit.
+- Never print App Store Connect credentials or private-key material.
+- Pin third-party actions to full commit SHAs.
+
+Changing this workflow on a release-candidate branch triggers another release
+run. Prepare workflow changes on a non-release branch unless a new build is
+intended.
+

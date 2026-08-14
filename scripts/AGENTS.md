@@ -1,0 +1,30 @@
+# Release automation script guidance
+
+## Responsibilities
+
+- `auto_prepare_release.py` correlates the pushed commit with Xcode Cloud,
+  waits for the exact App Store-eligible build, loads versioned release notes,
+  and calls the App Store preparation operations.
+- `inspect_build.py` owns App Store Connect authentication, version validation,
+  build selection, metadata updates, build attachment, and creation or reuse of
+  a Ready for Review draft.
+
+## Safety invariants
+
+- Never implement submission to Apple Review in these scripts.
+- Match the marketing version, release-candidate branch, source commit, Xcode
+  Cloud run and App Store build number before mutating App Store state.
+- Accept only the next patch, next minor ending in `.0`, or next major ending in
+  `.0.0`. Other jumps require an explicit version-specific override.
+- Treat `PREPARE_FOR_SUBMISSION` and the unsubmitted `READY_FOR_REVIEW` state as
+  mutable. Refuse to modify versions already submitted or under review.
+- Preserve idempotency: rerunning after a partial failure must reuse existing
+  versions, localizations, attached builds and draft submission items.
+- Validate release-note version, locale coverage and non-empty text before
+  updating metadata.
+- Exit `75` only for retryable readiness states, `0` only when preparation is
+  complete, and nonzero for terminal/configuration failures.
+- Keep API errors actionable without including credentials or private keys.
+
+Any behaviour change requires focused tests in `../tests`.
+
