@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare the newest Xcode Cloud release candidate for review once it succeeds."""
+"""Submit the exact Xcode Cloud release candidate to App Review once ready."""
 
 from __future__ import annotations
 
@@ -16,7 +16,7 @@ try:
         AppStoreConnectVerificationError,
         Client,
         create_token,
-        prepare_ready_for_review,
+        submit_for_review,
     )
 except ImportError:
     from inspect_build import (
@@ -24,7 +24,7 @@ except ImportError:
         AppStoreConnectVerificationError,
         Client,
         create_token,
-        prepare_ready_for_review,
+        submit_for_review,
     )
 
 
@@ -218,7 +218,7 @@ def automate(
     if release_notes_path:
         localized_whats_new = load_release_notes(release_notes_path, run["version"])
         whats_new = localized_whats_new["en-US"]
-    result = prepare_ready_for_review(
+    result = submit_for_review(
         client,
         app_id,
         run["version"],
@@ -228,9 +228,9 @@ def automate(
         localized_whats_new,
     )
     result["automation"] = {
-        "status": "ready-for-review",
+        "status": "submitted-for-review",
         "xcodeCloudRun": run,
-        "submittedForReview": False,
+        "submittedForReview": True,
     }
     return result
 

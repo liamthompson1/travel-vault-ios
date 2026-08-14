@@ -21,4 +21,5 @@ Changes to release automation should cover the relevant cases below:
 - existing build, localization and draft submission reuse;
 - partial failure followed by an idempotent retry;
 - bounded transient API retries plus final App Store state verification; and
-- proof that no code path submits to Apple Review.
+- one verified submission plus idempotent success without a second submission
+  on rerun.

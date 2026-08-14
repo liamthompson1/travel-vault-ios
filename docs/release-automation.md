@@ -1,9 +1,31 @@
 # Release automation
 
-Pushing a `release-candidate/vX.Y.Z` branch starts both Xcode Cloud and the
-GitHub release-preparation workflow. The GitHub workflow matches the Xcode
-Cloud run to the pushed commit, then checks App Store Connect after 2, 5, and
-10 minutes elapsed.
+Pushing a `release-candidate/vX.Y.Z` branch currently starts both Xcode Cloud
+and the GitHub release workflow. The GitHub workflow matches the Xcode Cloud
+run to the exact pushed branch and commit.
+
+## Why there is a timer
+
+There are two separate completion points:
+
+1. **Xcode Cloud finishes the build.** We know when this happens. An Xcode Cloud
+   post-build script can trigger a GitHub dispatch at this point.
+2. **App Store Connect finishes processing the uploaded build.** This happens
+   after Xcode Cloud has finished. Apple does not provide this workflow with an
+   exact completion time, and the build cannot be attached or submitted until
+   it becomes App Store eligible.
+
+The timer covers the second, unpredictable delay. It is not a recurring
+schedule and does not poll forever. One workflow run checks after 2, 5, and 10
+minutes elapsed, then stops and sends one actionable failure notification if
+the exact build is still unavailable.
+
+Triggering from Xcode Cloud build completion would remove the time spent
+waiting for the first milestone, but it would not remove the App Store
+processing delay. The bounded App Store checks are still required. With the
+current push trigger, the same checks also cover the time Xcode Cloud spends
+building. A post-build dispatch would also require an authenticated GitHub
+credential in Xcode Cloud; the current push trigger does not.
 
 When the exact build is ready, the workflow:
 
@@ -12,18 +34,20 @@ When the exact build is ready, the workflow:
 3. attaches or replaces the App Store build;
 4. creates or updates the English, German and Spanish What's New records while
    preserving any other locales;
-5. creates or reuses the Ready for Review draft; and
+5. creates or reuses the Ready for Review draft;
 6. reads everything back from Apple to verify the exact build, release notes
-   and draft submission.
+   and draft submission;
+7. submits that verified draft to Apple Review; and
+8. reads the submission back and confirms it has left Ready for Review.
 
-It never submits the version to Apple Review. A successful preparation creates
-one GitHub issue telling the pusher that the release is Ready for Review. If
-preparation cannot finish, it creates one failure issue instead. Notifications
-are deduplicated per pushed commit. Failure issues include the reported reason,
-a link to the run and the next action to take. Runs for the same release branch
-are serialized, transient App Store Connect failures receive bounded retries,
-and notification runs separately so a preparation timeout can still be
-reported.
+A successful run creates one GitHub issue telling the pusher that App Store
+Connect accepted the submission. If preparation or submission cannot finish,
+it creates one failure issue instead. Notifications are deduplicated per pushed
+commit. Failure issues include the reported reason, a link to the run and the
+next action to take. Runs for the same release branch are serialized, transient
+App Store Connect failures receive bounded retries, and notification runs
+separately so a preparation timeout can still be reported. Reruns verify an
+existing submission instead of submitting the same version twice.
 
 ## Repository configuration
 

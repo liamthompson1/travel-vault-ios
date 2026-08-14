@@ -1,5 +1,5 @@
-name: Automatic release preparation
-run-name: Prepare ${{ github.ref_name }} at ${{ github.sha }}
+name: Automatic release submission
+run-name: Submit ${{ github.ref_name }} at ${{ github.sha }}
 
 on:
   push:
@@ -44,7 +44,7 @@ jobs:
           echo "RELEASE_VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
           echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
 
-      - name: Wait for and prepare the pushed release candidate
+      - name: Wait for and submit the pushed release candidate
         id: prepare
         continue-on-error: true
         env:
@@ -57,7 +57,8 @@ jobs:
           RELEASE_BRANCH: ${{ github.ref_name }}
           RELEASE_COMMIT: ${{ github.sha }}
           RELEASE_REQUIRE_READY: "1"
-          # Incremental waits produce checks at 2, 5, and 10 minutes elapsed.
+          # Xcode completion is observable, but App Store processing completion is not.
+          # Incremental waits produce bounded checks at 2, 5, and 10 minutes elapsed.
           CHECK_DELAYS_SECONDS: ${{ vars.RELEASE_CHECK_DELAYS_SECONDS || '120 180 300' }}
         shell: bash
         run: |
@@ -130,7 +131,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Notify once when the release is ready for review
+      - name: Notify once when the release is submitted for review
         if: ${{ needs.prepare.outputs.outcome == 'success' }}
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
@@ -141,7 +142,7 @@ jobs:
         with:
           script: |
             const actor = context.actor;
-            const marker = `<!-- release-ready:${process.env.RELEASE_COMMIT} -->`;
+            const marker = `<!-- release-submitted:${process.env.RELEASE_COMMIT} -->`;
             const issues = await github.paginate(github.rest.issues.listForRepo, {
               owner: context.repo.owner,
               repo: context.repo.repo,
@@ -152,27 +153,27 @@ jobs:
               !issue.pull_request && (issue.body || '').includes(marker)
             );
             if (existing) {
-              core.info(`Success notification already exists: ${existing.html_url}`);
+              core.info(`Submission notification already exists: ${existing.html_url}`);
               return;
             }
             const issue = await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              title: `Release ready for review: ${process.env.RELEASE_VERSION} (${process.env.RELEASE_BUILD_NUMBER})`,
+              title: `Release submitted for review: ${process.env.RELEASE_VERSION} (${process.env.RELEASE_BUILD_NUMBER})`,
               body: [
                 marker,
-                `@${actor}, the release candidate is ready for your review in App Store Connect.`,
+                `@${actor}, the release candidate has been submitted to Apple Review.`,
                 '',
                 `- Version: \`${process.env.RELEASE_VERSION}\``,
                 `- Build: \`${process.env.RELEASE_BUILD_NUMBER}\``,
                 `- Branch: \`${process.env.RELEASE_BRANCH}\``,
                 '',
-                '**It has not been submitted to Apple Review.**',
+                'App Store Connect has accepted the submission; Apple Review now controls its progress.',
               ].join('\n'),
             });
-            await core.summary.addLink('Release ready for review', issue.data.html_url).write();
+            await core.summary.addLink('Release submitted for review', issue.data.html_url).write();
 
-      - name: Notify once if preparation needs attention
+      - name: Notify once if release submission needs attention
         if: ${{ needs.prepare.outputs.outcome != 'success' }}
         uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
         env:
@@ -209,10 +210,10 @@ jobs:
             await github.rest.issues.create({
               owner: context.repo.owner,
               repo: context.repo.repo,
-              title: `Release preparation needs attention: ${version}`,
+              title: `Release submission needs attention: ${version}`,
               body: [
                 marker,
-                `@${actor}, release preparation could not complete.`,
+                `@${actor}, the automated release submission could not complete.`,
                 '',
                 `- Version: \`${version}\``,
                 `- Branch: \`${process.env.RELEASE_BRANCH}\``,
@@ -229,6 +230,6 @@ jobs:
                 '',
                 nextAction,
                 '',
-                'Nothing was submitted to Apple Review.',
+                'The workflow is safe to re-run. Check App Store Connect first because Apple may have accepted a submission before a later verification step failed.',
               ].join('\n'),
             });

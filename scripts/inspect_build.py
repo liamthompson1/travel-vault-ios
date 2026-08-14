@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect an App Store Connect build without changing App Store state."""
+"""Inspect and manage a guarded App Store Connect release."""
 
 from __future__ import annotations
 
@@ -39,6 +39,22 @@ APP_STORE_VERSION = re.compile(
     r"^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:\.(0|[1-9][0-9]*))?$"
 )
 LIVE_VERSION_STATES = {"READY_FOR_SALE", "READY_FOR_DISTRIBUTION"}
+SUBMITTED_REVIEW_STATES = {
+    "WAITING_FOR_REVIEW",
+    "IN_REVIEW",
+    "COMPLETING",
+    "COMPLETE",
+}
+SUBMITTED_VERSION_STATES = {
+    "WAITING_FOR_REVIEW",
+    "IN_REVIEW",
+    "ACCEPTED",
+    "WAITING_FOR_EXPORT_COMPLIANCE",
+    "PENDING_APPLE_RELEASE",
+    "PENDING_DEVELOPER_RELEASE",
+    "PROCESSING_FOR_DISTRIBUTION",
+    "READY_FOR_DISTRIBUTION",
+}
 
 
 def parse_version(value: str) -> tuple[int, int, int]:
@@ -329,6 +345,19 @@ class Client:
             },
         )["data"]
 
+    def submit_review_submission(self, submission_id: str) -> dict[str, Any]:
+        return self.request(
+            "PATCH",
+            f"/reviewSubmissions/{submission_id}",
+            body={
+                "data": {
+                    "type": "reviewSubmissions",
+                    "id": submission_id,
+                    "attributes": {"submitted": True},
+                }
+            },
+        )["data"]
+
 
 def select_build(builds: list[dict[str, Any]], build_number: str | None) -> dict[str, Any]:
     if build_number:
@@ -601,13 +630,16 @@ def find_draft_submission(client: Client, app_id: str, version_id: str) -> dict[
     return reusable
 
 
-def verify_ready_for_review(
+def verify_review_state(
     client: Client,
     app_id: str,
     version_id: str,
     version: str,
     build_id: str,
     expected_localizations: dict[str, str],
+    expected_submission_states: set[str],
+    expected_version_states: set[str],
+    submitted_for_review: bool,
 ) -> dict[str, Any]:
     version_record = client.get(
         f"/appStoreVersions/{version_id}",
@@ -629,6 +661,12 @@ def verify_ready_for_review(
         problems.append(
             f"attached build is {attached_build_id!r}, expected {build_id!r}"
         )
+    version_state = attributes.get("appVersionState")
+    if version_state not in expected_version_states:
+        problems.append(
+            f"version state is {version_state!r}, expected one of "
+            f"{sorted(expected_version_states)}"
+        )
 
     localizations = client.get(
         f"/appStoreVersions/{version_id}/appStoreVersionLocalizations",
@@ -642,9 +680,17 @@ def verify_ready_for_review(
         if actual_notes.get(expected_locale) != expected_text:
             problems.append(f"What's New for {expected_locale} does not match the release notes")
 
-    draft = find_draft_submission(client, app_id, version_id)
-    if draft is None or draft["item"] is None:
-        problems.append("the version is not attached to a Ready for Review submission")
+    review = find_review_submission_item(client, app_id, version_id)
+    submission_state = None
+    if review is None:
+        problems.append("the version is not attached to a review submission")
+    else:
+        submission_state = review["submission"].get("attributes", {}).get("state")
+        if submission_state not in expected_submission_states:
+            problems.append(
+                f"review submission state is {submission_state!r}, expected one of "
+                f"{sorted(expected_submission_states)}"
+            )
 
     if problems:
         raise AppStoreConnectVerificationError(
@@ -652,14 +698,56 @@ def verify_ready_for_review(
         )
     return {
         "versionId": version_id,
-        "versionState": attributes.get("appVersionState"),
+        "versionState": version_state,
         "attachedBuildId": attached_build_id,
         "verifiedLocales": sorted(expected_localizations),
-        "submissionId": draft["submission"]["id"],
-        "submissionItemId": draft["item"]["id"],
-        "submissionState": draft["submission"].get("attributes", {}).get("state"),
-        "submittedForReview": False,
+        "submissionId": review["submission"]["id"],
+        "submissionItemId": review["item"]["id"],
+        "submissionState": submission_state,
+        "submittedForReview": submitted_for_review,
     }
+
+
+def verify_ready_for_review(
+    client: Client,
+    app_id: str,
+    version_id: str,
+    version: str,
+    build_id: str,
+    expected_localizations: dict[str, str],
+) -> dict[str, Any]:
+    return verify_review_state(
+        client,
+        app_id,
+        version_id,
+        version,
+        build_id,
+        expected_localizations,
+        {"READY_FOR_REVIEW"},
+        {"PREPARE_FOR_SUBMISSION", "READY_FOR_REVIEW"},
+        False,
+    )
+
+
+def verify_submitted_for_review(
+    client: Client,
+    app_id: str,
+    version_id: str,
+    version: str,
+    build_id: str,
+    expected_localizations: dict[str, str],
+) -> dict[str, Any]:
+    return verify_review_state(
+        client,
+        app_id,
+        version_id,
+        version,
+        build_id,
+        expected_localizations,
+        SUBMITTED_REVIEW_STATES,
+        SUBMITTED_VERSION_STATES,
+        True,
+    )
 
 
 def find_review_submission_item(
@@ -834,6 +922,93 @@ def prepare_ready_for_review(
     return result
 
 
+def submit_for_review(
+    client: Client,
+    app_id: str,
+    version: str,
+    build_number: str | None,
+    whats_new: str,
+    allow_version_jump: bool = False,
+    localized_whats_new: dict[str, str] | None = None,
+) -> dict[str, Any]:
+    if not whats_new.strip():
+        raise AppStoreConnectError("What's New text must not be empty")
+
+    inspected = ensure_version(
+        client, app_id, version, build_number, allow_version_jump
+    )
+    version_record = inspected["appStoreVersion"]
+    build = inspected["selectedBuild"]
+    locale = inspected["app"].get("primaryLocale")
+    if not locale:
+        raise AppStoreConnectError("The app has no primary locale; refusing to submit it")
+    expected_localizations = {locale: whats_new.strip()}
+    expected_localizations.update(localized_whats_new or {})
+    existing = find_review_submission_item(client, app_id, version_record["id"])
+    existing_state = (
+        existing["submission"].get("attributes", {}).get("state")
+        if existing
+        else None
+    )
+    if existing_state in SUBMITTED_REVIEW_STATES:
+        verification = verify_submitted_for_review(
+            client,
+            app_id,
+            version_record["id"],
+            version,
+            build["id"],
+            expected_localizations,
+        )
+        inspected["mode"] = "submit-for-review"
+        inspected["verification"] = verification
+        inspected["actions"].update(
+            {
+                "alreadySubmitted": True,
+                "submissionId": verification["submissionId"],
+                "submissionState": verification["submissionState"],
+                "submittedForReview": True,
+            }
+        )
+        inspected["appStoreVersion"]["appVersionState"] = verification["versionState"]
+        return inspected
+    if existing_state in {"UNRESOLVED_ISSUES", "CANCELING"}:
+        raise AppStoreConnectError(
+            f"Review submission {existing['submission']['id']} is in state "
+            f"{existing_state}; it needs manual attention"
+        )
+
+    result = prepare_ready_for_review(
+        client,
+        app_id,
+        version,
+        build_number,
+        whats_new,
+        allow_version_jump,
+        localized_whats_new,
+    )
+    submission_id = result["actions"]["submissionId"]
+    client.submit_review_submission(submission_id)
+    verification = verify_submitted_for_review(
+        client,
+        app_id,
+        result["appStoreVersion"]["id"],
+        version,
+        result["selectedBuild"]["id"],
+        expected_localizations,
+    )
+    result["mode"] = "submit-for-review"
+    result["verification"] = verification
+    result["actions"].update(
+        {
+            "alreadySubmitted": False,
+            "submissionState": verification["submissionState"],
+            "submittedForReview": True,
+        }
+    )
+    result["appStoreVersion"]["appVersionState"] = verification["versionState"]
+    return result
+
+
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True, help="Marketing version, for example 5.0.1")
@@ -865,7 +1040,12 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--prepare-ready-for-review",
         action="store_true",
-        help="Attach the build and add the version to a draft submission; never submit it",
+        help="Attach the build and add the version to a draft submission",
+    )
+    parser.add_argument(
+        "--submit-for-review",
+        action="store_true",
+        help="Prepare the version and submit it to Apple Review",
     )
     parser.add_argument(
         "--whats-new",
@@ -873,7 +1053,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--confirm",
-        help="Must be CREATE_VERSION or READY_FOR_REVIEW for the corresponding mutation",
+        help="Must match the requested mutation",
     )
     return parser.parse_args()
 
@@ -906,6 +1086,7 @@ def main() -> int:
                 args.validate_version,
                 args.ensure_version,
                 args.prepare_ready_for_review,
+                args.submit_for_review,
                 args.delete_test_version,
             )
         )
@@ -926,10 +1107,23 @@ def main() -> int:
             result = delete_test_version(
                 client, app_id, args.version, args.expected_version_id
             )
+        elif args.submit_for_review:
+            if args.confirm != "SUBMIT_FOR_REVIEW":
+                raise AppStoreConnectError(
+                    "Submission requires --confirm SUBMIT_FOR_REVIEW"
+                )
+            result = submit_for_review(
+                client,
+                app_id,
+                args.version,
+                args.build_number,
+                args.whats_new or "",
+                args.allow_version_jump,
+            )
         elif args.prepare_ready_for_review:
             if args.confirm != "READY_FOR_REVIEW":
                 raise AppStoreConnectError(
-                    "Preparing requires --confirm READY_FOR_REVIEW; submission is intentionally unsupported"
+                    "Preparing requires --confirm READY_FOR_REVIEW"
                 )
             result = prepare_ready_for_review(
                 client,

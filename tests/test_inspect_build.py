@@ -16,6 +16,7 @@ from scripts.inspect_build import (
     ensure_version,
     prepare_ready_for_review,
     select_build,
+    submit_for_review,
     validate_candidate_version,
 )
 
@@ -101,6 +102,30 @@ class ClientRetryTests(unittest.TestCase):
 
         self.assertEqual(urlopen.call_count, 3)
 
+    def test_submits_a_review_submission_with_apple_submitted_attribute(self):
+        client = Client("token")
+        response = {
+            "data": {
+                "id": "submission-id",
+                "attributes": {"state": "WAITING_FOR_REVIEW"},
+            }
+        }
+        with patch.object(client, "request", return_value=response) as request:
+            result = client.submit_review_submission("submission-id")
+
+        request.assert_called_once_with(
+            "PATCH",
+            "/reviewSubmissions/submission-id",
+            body={
+                "data": {
+                    "type": "reviewSubmissions",
+                    "id": "submission-id",
+                    "attributes": {"submitted": True},
+                }
+            },
+        )
+        self.assertEqual(result["attributes"]["state"], "WAITING_FOR_REVIEW")
+
 
 class VersionValidationTests(unittest.TestCase):
     def test_accepts_exact_next_patch(self):
@@ -158,6 +183,7 @@ class FakeClient:
         attached_build_id="old-build-id",
         empty_submission=False,
         fail_item_once=False,
+        fail_submit_once=False,
     ):
         self.mutations = []
         self.version_exists = version_exists
@@ -169,7 +195,10 @@ class FakeClient:
         )
         self.submission_id = "submission-id" if empty_submission else None
         self.submission_item_exists = False
+        self.review_state = "READY_FOR_REVIEW" if empty_submission else None
+        self.version_state = "PREPARE_FOR_SUBMISSION"
         self.fail_item_once = fail_item_once
+        self.fail_submit_once = fail_submit_once
 
     def get(self, path, params=None):
         if path == "/apps/app-id":
@@ -219,7 +248,7 @@ class FakeClient:
                         "id": "version-id",
                         "attributes": {
                             "versionString": "5.0.1",
-                            "appVersionState": "PREPARE_FOR_SUBMISSION",
+                            "appVersionState": self.version_state,
                             "releaseType": "MANUAL",
                         },
                         "relationships": {
@@ -238,7 +267,7 @@ class FakeClient:
                     "id": "version-id",
                     "attributes": {
                         "versionString": "5.0.1",
-                        "appVersionState": "PREPARE_FOR_SUBMISSION",
+                        "appVersionState": self.version_state,
                     },
                     "relationships": {
                         "build": {
@@ -266,9 +295,16 @@ class FakeClient:
                 "data": [
                     {
                         "id": self.submission_id,
-                        "attributes": {"platform": "IOS", "state": "READY_FOR_REVIEW"},
+                        "attributes": {"platform": "IOS", "state": self.review_state},
                     }
                 ]
+            }
+        if path == "/reviewSubmissions/submission-id":
+            return {
+                "data": {
+                    "id": "submission-id",
+                    "attributes": {"platform": "IOS", "state": self.review_state},
+                }
             }
         if path == "/reviewSubmissions/submission-id/items":
             if not self.submission_item_exists:
@@ -330,6 +366,7 @@ class FakeClient:
     def create_review_submission(self, app_id):
         self.mutations.append(("create_review_submission", app_id))
         self.submission_id = "submission-id"
+        self.review_state = "READY_FOR_REVIEW"
         return {"id": "submission-id", "attributes": {"state": "READY_FOR_REVIEW"}}
 
     def create_review_submission_item(self, submission_id, version_id):
@@ -338,7 +375,20 @@ class FakeClient:
             self.fail_item_once = False
             raise AppStoreConnectError("simulated item creation failure")
         self.submission_item_exists = True
+        self.version_state = "READY_FOR_REVIEW"
         return {"id": "item-id", "attributes": {"state": "READY_FOR_REVIEW"}}
+
+    def submit_review_submission(self, submission_id):
+        self.mutations.append(("submit_review_submission", submission_id, True))
+        self.review_state = "WAITING_FOR_REVIEW"
+        self.version_state = "WAITING_FOR_REVIEW"
+        if self.fail_submit_once:
+            self.fail_submit_once = False
+            raise AppStoreConnectError("simulated lost submission response")
+        return {
+            "id": submission_id,
+            "attributes": {"state": "WAITING_FOR_REVIEW"},
+        }
 
 
 class PreparationTests(unittest.TestCase):
@@ -384,7 +434,7 @@ class PreparationTests(unittest.TestCase):
             result["verification"]["submissionState"], "READY_FOR_REVIEW"
         )
         self.assertEqual(
-            result["appStoreVersion"]["appVersionState"], "PREPARE_FOR_SUBMISSION"
+            result["appStoreVersion"]["appVersionState"], "READY_FOR_REVIEW"
         )
         self.assertTrue(result["readiness"]["selectedBuildAlreadyAttached"])
 
@@ -471,6 +521,59 @@ class PreparationTests(unittest.TestCase):
             prepare_ready_for_review(
                 client, "app-id", "5.0.1", "42", "New countdown features"
             )
+
+    def test_submits_the_verified_draft_to_apple_review(self):
+        client = FakeClient()
+
+        result = submit_for_review(
+            client, "app-id", "5.0.1", "42", "New countdown features"
+        )
+
+        self.assertIn(
+            ("submit_review_submission", "submission-id", True), client.mutations
+        )
+        self.assertTrue(result["actions"]["submittedForReview"])
+        self.assertFalse(result["actions"]["alreadySubmitted"])
+        self.assertEqual(result["verification"]["submissionState"], "WAITING_FOR_REVIEW")
+        self.assertEqual(result["verification"]["versionState"], "WAITING_FOR_REVIEW")
+
+    def test_rerun_does_not_submit_an_already_submitted_version_twice(self):
+        client = FakeClient()
+        submit_for_review(
+            client, "app-id", "5.0.1", "42", "New countdown features"
+        )
+
+        result = submit_for_review(
+            client, "app-id", "5.0.1", "42", "New countdown features"
+        )
+
+        self.assertEqual(
+            client.mutations.count(
+                ("submit_review_submission", "submission-id", True)
+            ),
+            1,
+        )
+        self.assertTrue(result["actions"]["alreadySubmitted"])
+        self.assertTrue(result["actions"]["submittedForReview"])
+
+    def test_rerun_recovers_when_submission_succeeded_but_response_was_lost(self):
+        client = FakeClient(fail_submit_once=True)
+
+        with self.assertRaisesRegex(AppStoreConnectError, "lost submission response"):
+            submit_for_review(
+                client, "app-id", "5.0.1", "42", "New countdown features"
+            )
+        result = submit_for_review(
+            client, "app-id", "5.0.1", "42", "New countdown features"
+        )
+
+        self.assertEqual(
+            client.mutations.count(
+                ("submit_review_submission", "submission-id", True)
+            ),
+            1,
+        )
+        self.assertTrue(result["actions"]["alreadySubmitted"])
 
     def test_rejects_empty_whats_new_before_mutating(self):
         client = FakeClient()

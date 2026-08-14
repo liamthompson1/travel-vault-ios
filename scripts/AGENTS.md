@@ -4,20 +4,21 @@
 
 - `auto_prepare_release.py` correlates the pushed commit with Xcode Cloud,
   waits for the exact App Store-eligible build, loads versioned release notes,
-  and calls the App Store preparation operations.
+  prepares the App Store version, and submits its verified review draft.
 - `inspect_build.py` owns App Store Connect authentication, version validation,
-  build selection, metadata updates, build attachment, and creation or reuse of
-  a Ready for Review draft.
+  build selection, metadata updates, build attachment, creation or reuse of a
+  Ready for Review draft, and the final review submission.
 
 ## Safety invariants
 
-- Never implement submission to Apple Review in these scripts.
+- Submit only the verified review submission for the exact release version and
+  build. Treat a submitted review as idempotent success on a rerun.
 - Match the marketing version, release-candidate branch, source commit, Xcode
   Cloud run and App Store build number before mutating App Store state.
 - Accept only the next patch, next minor ending in `.0`, or next major ending in
   `.0.0`. Other jumps require an explicit version-specific override.
-- Treat `PREPARE_FOR_SUBMISSION` and the unsubmitted `READY_FOR_REVIEW` state as
-  mutable. Refuse to modify versions already submitted or under review.
+- Treat `PREPARE_FOR_SUBMISSION` and `READY_FOR_REVIEW` as mutable. Refuse to
+  modify submitted versions; only verify and report their existing state.
 - Preserve idempotency: rerunning after a partial failure must reuse existing
   versions, localizations, attached builds and draft submission items.
 - Create every localization present in the versioned release notes, and leave

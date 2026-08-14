@@ -25,9 +25,9 @@ class ReleaseWorkflowTests(unittest.TestCase):
         self.assertIn("FAILURE_REASON: ${{ needs.prepare.outputs.failure_reason }}", self.workflow)
         self.assertIn("**What to do next**", self.workflow)
 
-    def test_workflow_does_not_submit_to_apple_review(self):
-        self.assertNotIn("submissionState", self.workflow)
-        self.assertNotIn("submittedForReview: true", self.workflow)
+    def test_workflow_reports_submission_to_apple_review(self):
+        self.assertIn("has been submitted to Apple Review", self.workflow)
+        self.assertNotIn("It has not been submitted to Apple Review", self.workflow)
 
 
 if __name__ == "__main__":

@@ -11,8 +11,9 @@ release-candidate branch to App Store Connect.
   to a merely recent successful build.
 - Keep readiness checks bounded and configurable. A not-yet-created Xcode run,
   an incomplete run, and an unprocessed App Store build are retryable states.
-- Do not add an App Store submission operation. The terminal automated state
-  is Ready for Review with `submittedForReview` false.
+- The terminal automated state is a verified App Review submission. Submit only
+  after the exact build and managed release notes have been read back, and make
+  reruns recognise an already-submitted review rather than submitting twice.
 - Keep success and failure notifications deduplicated per pushed commit.
 - Serialize runs for the same release branch, and keep notification work in a
   separate job so a timed-out preparation job can still report once.

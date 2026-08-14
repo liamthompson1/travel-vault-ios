@@ -170,6 +170,55 @@ class AutomaticPreparationTests(unittest.TestCase):
 
         self.assertEqual(status, 75)
 
+    def test_successful_automation_submits_the_exact_processed_build(self):
+        run = {
+            "id": "run-id",
+            "number": 42,
+            "createdDate": "2026-08-13T13:53:35Z",
+            "executionProgress": "COMPLETE",
+            "completionStatus": "SUCCEEDED",
+            "sourceCommit": "commit-id",
+            "version": "5.0.1",
+            "branch": "release-candidate/v5.0.1",
+        }
+        build = {"id": "build-id", "attributes": {"version": "42"}}
+        submission = {
+            "selectedBuild": build,
+            "actions": {"submittedForReview": True},
+        }
+        client = object()
+        with patch(
+            "scripts.auto_prepare_release.newest_release_candidate",
+            return_value=run,
+        ), patch(
+            "scripts.auto_prepare_release.find_processed_build",
+            return_value=build,
+        ), patch(
+            "scripts.auto_prepare_release.submit_for_review",
+            return_value=submission,
+        ) as submit:
+            result = automate(
+                client,
+                "app-id",
+                "Notes",
+                set(),
+                expected_version="5.0.1",
+                expected_branch="release-candidate/v5.0.1",
+                expected_commit="commit-id",
+            )
+
+        submit.assert_called_once_with(
+            client,
+            "app-id",
+            "5.0.1",
+            "42",
+            "Notes",
+            False,
+            None,
+        )
+        self.assertEqual(result["automation"]["status"], "submitted-for-review")
+        self.assertTrue(result["automation"]["submittedForReview"])
+
 
 if __name__ == "__main__":
     unittest.main()
