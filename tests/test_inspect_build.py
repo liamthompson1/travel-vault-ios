@@ -76,6 +76,16 @@ class VersionValidationTests(unittest.TestCase):
         self.assertEqual(result["status"], "valid-next-patch")
         self.assertEqual(result["expectedVersion"], "5.0.1")
 
+    def test_accepts_next_minor(self):
+        result = validate_candidate_version("5.0.7", "5.1.0")
+
+        self.assertEqual(result["status"], "valid-next-minor")
+
+    def test_accepts_next_major(self):
+        result = validate_candidate_version("4.7.8", "5.0.0")
+
+        self.assertEqual(result["status"], "valid-next-major")
+
     def test_rejects_equal_or_older_candidate(self):
         for candidate in ("5.0.0", "4.9.9"):
             with self.subTest(candidate=candidate):
@@ -83,7 +93,7 @@ class VersionValidationTests(unittest.TestCase):
                     validate_candidate_version("5.0.0", candidate)
 
     def test_version_jump_requires_explicit_override(self):
-        for candidate in ("5.0.2", "5.1.0", "6.0.0"):
+        for candidate in ("5.0.2", "5.1.1", "5.2.0", "7.0.0"):
             with self.subTest(candidate=candidate):
                 with self.assertRaisesRegex(AppStoreConnectError, "skips"):
                     validate_candidate_version("5.0.0", candidate)

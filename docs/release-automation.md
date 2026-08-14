@@ -27,8 +27,8 @@ Configure these GitHub Actions secrets:
 Configure these GitHub Actions variables:
 
 - `APP_STORE_CONNECT_APP_ID` — `915429488`
-- `RELEASE_VERSION_OVERRIDES` — comma-separated versions that intentionally
-  skip the next patch, such as `5.0.0` for the current POC
+- `RELEASE_VERSION_OVERRIDES` — optional comma-separated versions for an
+  intentional skip beyond the next patch, next minor, or next major
 - `RELEASE_CHECK_DELAYS_SECONDS` — optional incremental delays; defaults to
   `120 180 300`, producing checks at 2, 5, and 10 minutes elapsed
 

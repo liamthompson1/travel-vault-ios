@@ -72,30 +72,41 @@ def validate_candidate_version(
         }
 
     live = parse_app_store_version(live_version)
-    expected = (live[0], live[1], live[2] + 1)
-    expected_version = ".".join(str(part) for part in expected)
+    expected = {
+        "next-patch": (live[0], live[1], live[2] + 1),
+        "next-minor": (live[0], live[1] + 1, 0),
+        "next-major": (live[0] + 1, 0, 0),
+    }
+    expected_versions = {
+        reason: ".".join(str(part) for part in version)
+        for reason, version in expected.items()
+    }
     if candidate <= live:
         raise AppStoreConnectError(
             f"Candidate version {candidate_version} must be newer than live version {live_version}"
         )
-    if candidate == expected:
-        return {
-            "liveVersion": live_version,
-            "candidateVersion": candidate_version,
-            "expectedVersion": expected_version,
-            "status": "valid-next-patch",
-            "reason": "next-patch",
-        }
+    for reason, version in expected.items():
+        if candidate == version:
+            return {
+                "liveVersion": live_version,
+                "candidateVersion": candidate_version,
+                "expectedVersion": expected_versions["next-patch"],
+                "expectedVersions": list(expected_versions.values()),
+                "status": f"valid-{reason}",
+                "reason": reason,
+            }
     if not allow_version_jump:
         raise AppStoreConnectError(
-            f"Candidate version {candidate_version} skips the expected next version "
-            f"{expected_version} after live version {live_version}; rerun with explicit "
+            f"Candidate version {candidate_version} skips the allowed next versions "
+            f"{', '.join(expected_versions.values())} after live version {live_version}; "
+            "rerun with explicit "
             "version-jump approval if this is intentional"
         )
     return {
         "liveVersion": live_version,
         "candidateVersion": candidate_version,
-        "expectedVersion": expected_version,
+        "expectedVersion": expected_versions["next-patch"],
+        "expectedVersions": list(expected_versions.values()),
         "status": "override-approved",
         "reason": "intentional-version-jump",
     }
