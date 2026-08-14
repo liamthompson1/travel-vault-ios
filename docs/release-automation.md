@@ -6,26 +6,13 @@ run to the exact pushed branch and commit.
 
 ## Why there is a timer
 
-There are two separate completion points:
-
-1. **Xcode Cloud finishes the build.** We know when this happens. An Xcode Cloud
-   post-build script can trigger a GitHub dispatch at this point.
-2. **App Store Connect finishes processing the uploaded build.** This happens
-   after Xcode Cloud has finished. Apple does not provide this workflow with an
-   exact completion time, and the build cannot be attached or submitted until
-   it becomes App Store eligible.
-
-The timer covers the second, unpredictable delay. It is not a recurring
-schedule and does not poll forever. One workflow run checks after 2, 5, and 10
-minutes elapsed, then stops and sends one actionable failure notification if
-the exact build is still unavailable.
-
-Triggering from Xcode Cloud build completion would remove the time spent
-waiting for the first milestone, but it would not remove the App Store
-processing delay. The bounded App Store checks are still required. With the
-current push trigger, the same checks also cover the time Xcode Cloud spends
-building. A post-build dispatch would also require an authenticated GitHub
-credential in Xcode Cloud; the current push trigger does not.
+- Xcode Cloud build completion can trigger the handoff.
+- App Store Connect processes the uploaded build afterwards, with no exact
+  completion time available to the workflow.
+- The bounded 2, 5 and 10-minute checks wait for that build to become App Store
+  eligible; they are not a recurring schedule.
+- The current push trigger also covers Xcode build time. A post-build dispatch
+  would start later but would require a GitHub credential in Xcode Cloud.
 
 When the exact build is ready, the workflow:
 
