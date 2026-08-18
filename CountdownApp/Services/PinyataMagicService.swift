@@ -1276,7 +1276,7 @@ enum PinyataMagicError: LocalizedError, Equatable {
         case .couldNotReadImage:
             "I couldn’t read that image. Try a clearer screenshot or paste the booking text."
         case .generationFailed:
-            "Pinyata Magic couldn’t finish that. Your existing countdown hasn’t changed."
+            "Piñata Magic couldn’t finish that. Your existing countdown hasn’t changed."
         }
     }
 }
@@ -1783,22 +1783,22 @@ actor PinyataMagicService {
         if ProcessInfo.processInfo.environment[
             "COUNTDOWN_UI_TEST_PINYATA_UNAVAILABLE"
         ] == "1" {
-            return .unavailable("Pinyata Magic isn’t available on this device.")
+            return .unavailable("Piñata Magic isn’t available on this device.")
         }
 #endif
         switch SystemLanguageModel.default.availability {
         case .available:
             return .available
         case .unavailable(.deviceNotEligible):
-            return .unavailable("Pinyata Magic needs an Apple Intelligence-compatible device.")
+            return .unavailable("Piñata Magic needs an Apple Intelligence-compatible device.")
         case .unavailable(.appleIntelligenceNotEnabled):
-            return .unavailable("Turn on Apple Intelligence in Settings to use Pinyata Magic.")
+            return .unavailable("Turn on Apple Intelligence in Settings to use Piñata Magic.")
         case .unavailable(.modelNotReady):
-            return .unavailable("Pinyata Magic is still getting ready. You can build this countdown manually for now.")
+            return .unavailable("Piñata Magic is still getting ready. You can build this countdown manually for now.")
         case .unavailable:
-            return .unavailable("Pinyata Magic isn’t available right now. You can build this countdown manually.")
+            return .unavailable("Piñata Magic isn’t available right now. You can build this countdown manually.")
         @unknown default:
-            return .unavailable("Pinyata Magic isn’t available right now. You can build this countdown manually.")
+            return .unavailable("Piñata Magic isn’t available right now. You can build this countdown manually.")
         }
     }
 

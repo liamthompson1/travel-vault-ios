@@ -25,7 +25,7 @@ struct PinyataCreateMenu: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Make a countdown")
                         .font(.countdown(.title2, weight: .bold))
-                    Text("Tell Pinyata, start with a screenshot, or build it yourself.")
+                    Text("Tell Piñata, start with a screenshot, or build it yourself.")
                         .font(.countdown(.subheadline))
                         .foregroundStyle(.secondary)
                 }
@@ -34,7 +34,7 @@ struct PinyataCreateMenu: View {
 
             VStack(spacing: 12) {
                 creationButton(
-                    title: "Just tell Pinyata",
+                    title: "Just tell Piñata",
                     subtitle: "“Mum’s birthday is 14 September”",
                     systemImage: "apple.intelligence",
                     route: .quickCreate,
@@ -171,7 +171,7 @@ struct PinyataMagicCreateView: View {
                     inputView
                 }
             }
-            .navigationTitle(isImport ? "Start with screenshot" : "Pinyata Magic")
+            .navigationTitle(isImport ? "Start with screenshot" : "Piñata Magic")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -195,7 +195,7 @@ struct PinyataMagicCreateView: View {
             guard let selectedScreenshot else { return }
             await readScreenshot(selectedScreenshot)
         }
-        .alert("Pinyata needs a hand", isPresented: Binding(
+        .alert("Piñata needs a hand", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
@@ -276,7 +276,7 @@ struct PinyataMagicCreateView: View {
                     .font(.countdown(.title, weight: .bold))
                     .multilineTextAlignment(.center)
 
-                Text("Upload a screenshot of your flight or booking confirmation. Pinyata will find the trip details and closest matching flights.")
+                Text("Upload a screenshot of your flight or booking confirmation. Piñata will find the trip details and closest matching flights.")
                     .font(.countdown(.body))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -309,7 +309,7 @@ struct PinyataMagicCreateView: View {
                         .font(.countdown(.title, weight: .bold))
                         .multilineTextAlignment(.center)
 
-                    Text("Dates, trips, birthdays—say it naturally and Pinyata will set everything up.")
+                    Text("Dates, trips, birthdays—say it naturally and Piñata will set everything up.")
                         .font(.countdown(.body))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -2096,7 +2096,7 @@ private struct PinyataFlightSelectionView: View {
         case .return:
             return "Choose the return flight that matches your plans."
         case nil:
-            return "Pinyata predicted these from your route and dates. Check both before travelling."
+            return "Piñata predicted these from your route and dates. Check both before travelling."
         }
     }
 
@@ -2232,7 +2232,7 @@ struct PinyataMagicEditSheet: View {
                     }
                 }
             }
-            .navigationTitle("Edit with Pinyata")
+            .navigationTitle("Edit with Piñata")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -2248,7 +2248,7 @@ struct PinyataMagicEditSheet: View {
             }
         }
         .interactiveDismissDisabled(isWorking)
-        .alert("Pinyata needs a hand", isPresented: Binding(
+        .alert("Piñata needs a hand", isPresented: Binding(
             get: { errorMessage != nil },
             set: { if !$0 { errorMessage = nil } }
         )) {
