@@ -1,0 +1,14 @@
+{
+  "version": "5.0.0",
+  "localizations": {
+    "en-US": {
+      "whatsNew": "We’ve made some small changes to improve your Holiday Countdowns experience."
+    },
+    "de-DE": {
+      "whatsNew": "Wir haben einige kleine Änderungen vorgenommen, um dein Holiday Countdowns-Erlebnis zu verbessern."
+    },
+    "es-ES": {
+      "whatsNew": "Hemos realizado pequeños cambios para mejorar tu experiencia con Holiday Countdowns."
+    }
+  }
+}

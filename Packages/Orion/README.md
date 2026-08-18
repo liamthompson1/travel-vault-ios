@@ -4,13 +4,8 @@ Orion is the analytics SDK used by the HEHA iOS app. It captures behavioural eve
 
 ## Integration
 
-Orion is a local Swift package included in the project via `project.yml`:
-
-```yaml
-packages:
-  Orion:
-    path: Packages/Orion
-```
+Orion is a local Swift package included directly in the committed Xcode project
+from `Packages/Orion`.
 
 It depends on two sibling local packages (`HXFoundation`, `HXNetworking`) and one external package (`AnyCodable` 0.6.7). These are declared in `Package.swift` and resolved automatically.
 

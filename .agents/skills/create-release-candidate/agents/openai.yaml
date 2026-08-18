@@ -1,0 +1,4 @@
+interface:
+  display_name: "Create Release Candidate"
+  short_description: "Create and version an iOS release branch"
+  default_prompt: "Use $create-release-candidate to create the next release candidate branch and version commit."

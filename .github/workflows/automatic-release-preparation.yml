@@ -1,0 +1,235 @@
+name: Automatic release submission
+run-name: Submit ${{ github.ref_name }} at ${{ github.sha }}
+
+on:
+  push:
+    branches:
+      - "release-candidate/v*"
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: automatic-release-preparation-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      outcome: ${{ steps.prepare.outcome }}
+      build_number: ${{ steps.prepare.outputs.build_number }}
+      failure_reason: ${{ steps.prepare.outputs.failure_reason }}
+      next_action: ${{ steps.prepare.outputs.next_action }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.13"
+          cache: pip
+      - run: python -m pip install --requirement requirements.txt
+
+      - name: Identify the release candidate
+        id: release
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! "$GITHUB_REF_NAME" =~ ^release-candidate/v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+            echo "Invalid release-candidate branch: $GITHUB_REF_NAME" >&2
+            exit 2
+          fi
+          echo "RELEASE_VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for and submit the pushed release candidate
+        id: prepare
+        continue-on-error: true
+        env:
+          APP_STORE_CONNECT_APP_ID: ${{ vars.APP_STORE_CONNECT_APP_ID }}
+          APP_STORE_CONNECT_KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          APP_STORE_CONNECT_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          APP_STORE_CONNECT_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          RELEASE_VERSION_OVERRIDES: ${{ vars.RELEASE_VERSION_OVERRIDES }}
+          RELEASE_NOTES_PATH: release-notes/{version}.json
+          RELEASE_BRANCH: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ github.sha }}
+          RELEASE_REQUIRE_READY: "1"
+          # Xcode completion is observable, but App Store processing completion is not.
+          # Incremental waits produce bounded checks at 2, 5, and 10 minutes elapsed.
+          CHECK_DELAYS_SECONDS: ${{ vars.RELEASE_CHECK_DELAYS_SECONDS || '120 180 300' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          read -ra delays <<< "$CHECK_DELAYS_SECONDS"
+          if [[ ${#delays[@]} -eq 0 ]]; then
+            echo "RELEASE_CHECK_DELAYS_SECONDS must contain at least one delay" >&2
+            exit 2
+          fi
+          for delay in "${delays[@]}"; do
+            if [[ ! "$delay" =~ ^[0-9]+$ ]]; then
+              echo "Every release check delay must be a non-negative integer" >&2
+              exit 2
+            fi
+          done
+
+          attempts=${#delays[@]}
+          elapsed=0
+          record_failure() {
+            local reason="$1"
+            local next_action="$2"
+            {
+              echo 'failure_reason<<RELEASE_FAILURE'
+              printf '%s\n' "$reason" | tail -c 3000
+              echo 'RELEASE_FAILURE'
+              echo 'next_action<<RELEASE_ACTION'
+              printf '%s\n' "$next_action"
+              echo 'RELEASE_ACTION'
+            } >> "$GITHUB_OUTPUT"
+          }
+          for ((index = 0; index < attempts; index++)); do
+            delay=${delays[$index]}
+            elapsed=$((elapsed + delay))
+            echo "Waiting ${delay}s before check $((index + 1)) of ${attempts}."
+            sleep "$delay"
+            echo "Checking App Store after ${elapsed}s elapsed."
+            set +e
+            output="$(python scripts/auto_prepare_release.py 2>&1)"
+            status=$?
+            set -e
+            echo "$output"
+
+            if [[ $status -eq 0 ]]; then
+              build_number="$(printf '%s' "$output" | python -c 'import json, sys; print(json.load(sys.stdin)["selectedBuild"]["version"])')"
+              echo "build_number=$build_number" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [[ $status -ne 75 ]]; then
+              record_failure \
+                "$output" \
+                "Open the linked workflow run, correct the reported configuration or App Store Connect error, then re-run the failed job."
+              exit "$status"
+            fi
+            record_failure \
+              "$output" \
+              "Check the matching Xcode Cloud run and App Store build. Once it is complete and processed, re-run this workflow."
+          done
+
+          reason="The exact Xcode Cloud run or App Store build was not ready after ${attempts} checks (${elapsed}s elapsed)."
+          record_failure \
+            "$reason" \
+            "Check the matching Xcode Cloud run and App Store build. Once it is complete and processed, re-run this workflow."
+          echo "$reason" >&2
+          exit 75
+
+  notify:
+    if: ${{ always() }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Notify once when the release is submitted for review
+        if: ${{ needs.prepare.outputs.outcome == 'success' }}
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_BUILD_NUMBER: ${{ needs.prepare.outputs.build_number }}
+          RELEASE_BRANCH: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ github.sha }}
+        with:
+          script: |
+            const actor = context.actor;
+            const marker = `<!-- release-submitted:${process.env.RELEASE_COMMIT} -->`;
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'all',
+              per_page: 100,
+            });
+            const existing = issues.find(issue =>
+              !issue.pull_request && (issue.body || '').includes(marker)
+            );
+            if (existing) {
+              core.info(`Submission notification already exists: ${existing.html_url}`);
+              return;
+            }
+            const issue = await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Release submitted for review: ${process.env.RELEASE_VERSION} (${process.env.RELEASE_BUILD_NUMBER})`,
+              body: [
+                marker,
+                `@${actor}, the release candidate has been submitted to Apple Review.`,
+                '',
+                `- Version: \`${process.env.RELEASE_VERSION}\``,
+                `- Build: \`${process.env.RELEASE_BUILD_NUMBER}\``,
+                `- Branch: \`${process.env.RELEASE_BRANCH}\``,
+                '',
+                'App Store Connect has accepted the submission; Apple Review now controls its progress.',
+              ].join('\n'),
+            });
+            await core.summary.addLink('Release submitted for review', issue.data.html_url).write();
+
+      - name: Notify once if release submission needs attention
+        if: ${{ needs.prepare.outputs.outcome != 'success' }}
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        env:
+          RELEASE_VERSION: ${{ needs.prepare.outputs.version }}
+          RELEASE_BRANCH: ${{ github.ref_name }}
+          RELEASE_COMMIT: ${{ github.sha }}
+          PREPARE_JOB_RESULT: ${{ needs.prepare.result }}
+          FAILURE_REASON: ${{ needs.prepare.outputs.failure_reason }}
+          NEXT_ACTION: ${{ needs.prepare.outputs.next_action }}
+        with:
+          script: |
+            const actor = context.actor;
+            const runUrl = `${context.serverUrl}/${context.repo.owner}/${context.repo.repo}/actions/runs/${context.runId}`;
+            const marker = `<!-- release-automation:${process.env.RELEASE_COMMIT} -->`;
+            const version = process.env.RELEASE_VERSION || process.env.RELEASE_BRANCH;
+            const reason = (process.env.FAILURE_REASON ||
+              `The preparation job ended with status ${process.env.PREPARE_JOB_RESULT}.`)
+              .replaceAll('```', "'''");
+            const nextAction = process.env.NEXT_ACTION ||
+              'Open the linked workflow run, fix the failed step, then re-run the workflow.';
+            const issues = await github.paginate(github.rest.issues.listForRepo, {
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'all',
+              per_page: 100,
+            });
+            const existing = issues.find(issue =>
+              !issue.pull_request && (issue.body || '').includes(marker)
+            );
+            if (existing) {
+              core.info(`Notification already exists: ${existing.html_url}`);
+              return;
+            }
+            await github.rest.issues.create({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              title: `Release submission needs attention: ${version}`,
+              body: [
+                marker,
+                `@${actor}, the automated release submission could not complete.`,
+                '',
+                `- Version: \`${version}\``,
+                `- Branch: \`${process.env.RELEASE_BRANCH}\``,
+                `- Commit: \`${process.env.RELEASE_COMMIT}\``,
+                `- GitHub run: ${runUrl}`,
+                '',
+                '**What happened**',
+                '',
+                '```text',
+                reason,
+                '```',
+                '',
+                '**What to do next**',
+                '',
+                nextAction,
+                '',
+                'The workflow is safe to re-run. Check App Store Connect first because Apple may have accepted a submission before a later verification step failed.',
+              ].join('\n'),
+            });
