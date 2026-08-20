@@ -418,19 +418,40 @@ private struct CountdownGridCard: View {
                     .font(.countdown(.title2, weight: .bold))
                     .foregroundStyle(.white)
             } else {
-                HStack(alignment: .firstTextBaseline, spacing: 5) {
-                    Text("\(days)")
-                        .font(.countdown(size: 42, weight: .bold))
-                        .monospacedDigit()
-                        .contentTransition(.numericText(countsDown: true))
-                    Text(days == 1 ? "day to go" : "days to go")
-                        .font(.countdown(.caption, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.74))
-                        .lineLimit(2)
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 5) {
+                        daysNumber(fixedWidth: true)
+                        daysToGoLabel
+                    }
+
+                    VStack(alignment: .leading, spacing: 0) {
+                        daysNumber(fixedWidth: false)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        daysToGoLabel
+                    }
                 }
                 .foregroundStyle(.white)
             }
         }
+    }
+
+    private func daysNumber(fixedWidth: Bool) -> some View {
+        Text("\(days)")
+            .font(.countdown(size: 42, weight: .bold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(fixedWidth ? 1 : 0.58)
+            .allowsTightening(true)
+            .fixedSize(horizontal: fixedWidth, vertical: false)
+            .contentTransition(.numericText(countsDown: true))
+    }
+
+    private var daysToGoLabel: some View {
+        Text(days == 1 ? "day to go" : "days to go")
+            .font(.countdown(.caption, weight: .semibold))
+            .foregroundStyle(.white.opacity(0.74))
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
     }
 
     private var accessibilityStatus: String {
